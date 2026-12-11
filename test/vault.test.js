@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeSlug, extractLinks, resolveLink, titleOf } from "../server/vault.js";
+import {
+  normalizeSlug, normalizeAttachmentPath, extractLinks, extractEmbeds, resolveLink, resolveAttachment, titleOf,
+} from "../server/vault.js";
 
 test("normalizeSlug limpia rutas y quita .md", () => {
   assert.equal(normalizeSlug("Carpeta/Mi Nota.md"), "Carpeta/Mi Nota");
@@ -27,4 +29,24 @@ test("resolveLink: ruta exacta y luego nombre de archivo, sin mayúsculas", () =
 test("titleOf usa el primer encabezado o el nombre", () => {
   assert.equal(titleOf("a/b", "texto\n# Título real\n"), "Título real");
   assert.equal(titleOf("a/b", "sin título"), "b");
+});
+
+test("las imágenes incrustadas no cuentan como enlaces a notas", () => {
+  const md = "![[Pasted image 1.png]] ![[foto.JPG|300]] [[Nota]] ![[Otra nota]] [[plano.png]]";
+  assert.deepEqual(extractLinks(md), ["Nota", "Otra nota"]);
+  assert.deepEqual(extractEmbeds(md), ["Pasted image 1.png", "foto.JPG"]);
+});
+
+test("normalizeAttachmentPath solo acepta imágenes dentro del vault", () => {
+  assert.equal(normalizeAttachmentPath("adjuntos\\Pasted image 1.png"), "adjuntos/Pasted image 1.png");
+  for (const bad of ["../x.png", ".trash/x.png", "nota.md", "dibujo.svg", "x.png/../../y.png"]) {
+    assert.throws(() => normalizeAttachmentPath(bad), /inválido/, bad);
+  }
+});
+
+test("resolveAttachment encuentra la imagen por nombre en cualquier carpeta", () => {
+  const files = ["adjuntos/Pasted image 1.png", "Fotos/gato.jpg"];
+  assert.equal(resolveAttachment("pasted image 1.PNG", files), "adjuntos/Pasted image 1.png");
+  assert.equal(resolveAttachment("Fotos/gato.jpg", files), "Fotos/gato.jpg");
+  assert.equal(resolveAttachment("falta.png", files), null);
 });

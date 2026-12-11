@@ -129,3 +129,34 @@ test("un error de IA viejo se reintenta al abrir la nota", async (t) => {
   await idle();
   assert.equal(ai.calls.length, 2);
 });
+
+test("subir imágenes: se guardan en adjuntos/, se sirven y se resuelven por nombre", async (t) => {
+  const { req, upload, idle, base, ai } = await startApp(t);
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+  const up = await upload({ "Pasted image 1.png": png, "Nota.md": "# Nota\n![[pasted image 1.PNG|200]] ![[falta.png]]" });
+  assert.equal(up.status, 201);
+  assert.deepEqual(up.body.saved.map((s) => s.kind), ["attachment", "note"]);
+  assert.equal(up.body.saved[0].path, "adjuntos/Pasted image 1.png");
+  await idle();
+  assert.equal(ai.calls.length, 1); // las imágenes no generan resumen
+
+  const note = await req("GET", "/api/note?slug=Nota");
+  assert.deepEqual(note.body.embeds, { "pasted image 1.PNG": "adjuntos/Pasted image 1.png", "falta.png": null });
+  assert.deepEqual(note.body.links, {});
+
+  const img = await fetch(`${base}/files/adjuntos/Pasted%20image%201.png`);
+  assert.equal(img.status, 200);
+  assert.equal(img.headers.get("content-type"), "image/png");
+  assert.deepEqual(new Uint8Array(await img.arrayBuffer()), png);
+
+  assert.equal((await upload({ "Pasted image 1.png": png })).body.saved[0].unchanged, true);
+});
+
+test("/files no sirve notas, archivos ocultos ni rutas fuera del vault", async (t) => {
+  const { upload, base } = await startApp(t);
+  await upload({ "Nota.md": "secreto" });
+  for (const url of ["/files/Nota.md", "/files/.trash/x.png", "/files/..%2F..%2Fetc%2Fpasswd.png", "/files/no-existe.png"]) {
+    const res = await fetch(base + url);
+    assert.ok([400, 404].includes(res.status), `${url} -> ${res.status}`);
+  }
+});

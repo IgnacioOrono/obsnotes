@@ -28,7 +28,8 @@ No hay paso de build, ni bundler, ni linter configurado: el frontend es JS vanil
 Un solo proceso Express (`server/app.js`, que exporta `createApp`; `server/index.js` solo hace `listen`) sirve la API JSON en `/api/*` y los estáticos de `public/`. `marked` y `dompurify` se sirven desde `node_modules` en `/vendor/*`.
 
 **Todo se guarda en archivos, sin base de datos** (`vault/` y `data/` están en `.gitignore`):
-- `vault/**/*.md`: los artículos, en markdown plano compatible con Obsidian. El *slug* es la ruta relativa sin `.md` (`Carpeta/Nota`). `normalizeSlug` en `server/vault.js` es el único punto que convierte texto del usuario en ruta: usalo siempre y no armes rutas a mano.
+- `vault/**/*.md`: los artículos, en markdown plano compatible con Obsidian. El *slug* es la ruta relativa sin `.md` (`Carpeta/Nota`). `normalizeSlug` en `server/vault.js` es el único punto que convierte texto del usuario en ruta de nota, y `normalizeAttachmentPath` hace lo mismo para imágenes (comparten `safeParts`): usalos siempre y no armes rutas a mano.
+- `vault/**/*.{png,jpg,gif,webp,avif,bmp}`: imágenes adjuntas. Se suben por el mismo `POST /api/upload` (a `adjuntos/` si no se indica carpeta), se sirven en `GET /files/<ruta>` y no tienen historial ni resumen. SVG queda afuera a propósito porque puede llevar scripts. `![[imagen.png]]` se resuelve por nombre de archivo en cualquier carpeta, como Obsidian (`resolveAttachment`), así que no importa de qué carpeta de Obsidian vengan, incluida `.trash`.
 - `data/meta/<slug>.json`: el resumen y la revisión de IA, con el `hash` del contenido para el que se generaron. Si el hash no coincide con la nota actual, `GET /api/note` encola uno nuevo.
 - `data/proposals/<id>.json`: las propuestas. Cada una guarda `baseHash` y `baseContent` (la versión sobre la que se editó).
 - `data/history/<slug>/<id>.json`: las revisiones (contenido completo, autor y mensaje).

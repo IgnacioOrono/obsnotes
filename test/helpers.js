@@ -50,5 +50,5 @@ export async function startApp(t, opts = {}) {
     if (folder) form.append("folder", folder);
     return req("POST", "/api/upload", form);
   };
-  return { app, ai, dir, req, upload, idle: () => app.locals.idle() };
+  return { app, ai, dir, base, req, upload, idle: () => app.locals.idle() };
 }

@@ -3,7 +3,10 @@ import multer from "multer";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { diffLines } from "diff";
-import { createVault, normalizeSlug, extractLinks, resolveLink } from "./vault.js";
+import {
+  createVault, normalizeSlug, normalizeAttachmentPath, isImageName,
+  extractLinks, extractEmbeds, resolveLink, resolveAttachment,
+} from "./vault.js";
 import { createProposals, ProposalError } from "./proposals.js";
 import { createAI } from "./ai.js";
 
@@ -13,6 +16,7 @@ const root = path.resolve(here, "..");
 // Un error de IA se reintenta solo al abrir la nota, pero no más de una vez por minuto,
 // para no llamar a la API en cada visita si el problema persiste.
 const ERROR_RETRY_MS = 60_000;
+const MAX_NOTE_BYTES = 2 * 1024 * 1024;
 
 const toDiff = (a, b) => diffLines(a ?? "", b ?? "").map((p) => ({
   value: p.value,
@@ -71,8 +75,8 @@ export function createApp({
   app.use(express.json({ limit: "2mb" }));
   const upload = multer({
     storage: multer.memoryStorage(),
-    limits: { fileSize: 2 * 1024 * 1024, files: 50 },
-    fileFilter: (_req, file, cb) => cb(null, /\.(md|markdown)$/i.test(file.originalname)),
+    limits: { fileSize: 10 * 1024 * 1024, files: 300 },
+    fileFilter: (_req, file, cb) => cb(null, /\.(md|markdown)$/i.test(file.originalname) || isImageName(file.originalname)),
   });
 
   const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -86,6 +90,8 @@ export function createApp({
     if (!note) return res.status(404).json({ error: "nota no encontrada" });
     const slugs = await vault.listSlugs();
     const links = Object.fromEntries(extractLinks(note.content).map((l) => [l, resolveLink(l, slugs)]));
+    const files = await vault.listAttachments();
+    const embeds = Object.fromEntries(extractEmbeds(note.content).map((e) => [e, resolveAttachment(e, files)]));
     let meta = await vault.getMeta(slug);
     const retryError = meta?.status === "error" && Date.now() - Date.parse(meta.failedAt ?? 0) > ERROR_RETRY_MS;
     if (!meta || meta.hash !== note.hash || retryError) {
@@ -93,7 +99,7 @@ export function createApp({
       meta = { status: "pending" };
     }
     const openProposals = (await proposals.list({ slug, status: "open" })).length;
-    res.json({ ...note, meta, links, backlinks: await vault.backlinks(slug), openProposals });
+    res.json({ ...note, meta, links, embeds, backlinks: await vault.backlinks(slug), openProposals });
   }));
 
   app.post("/api/note/summary", wrap(async (req, res) => {
@@ -105,26 +111,41 @@ export function createApp({
 
   app.get("/api/search", wrap(async (req, res) => res.json(await vault.search(String(req.query.q ?? "")))));
 
-  // Subida directa (el dueño del vault): escribe el archivo y guarda una revisión.
+  // Subida directa (el dueño del vault): notas .md e imágenes.
+  // Las notas se escriben y guardan una revisión; las imágenes van a la carpeta indicada
+  // (o a adjuntos/) y se resuelven por nombre, como en Obsidian, sin importar dónde estén.
   app.post("/api/upload", upload.array("files"), wrap(async (req, res) => {
     const folder = String(req.body?.folder ?? "").trim();
     const saved = [];
     for (const f of req.files ?? []) {
       const base = Buffer.from(f.originalname, "latin1").toString("utf8"); // multer entrega latin1
+      if (isImageName(base)) {
+        saved.push({ kind: "attachment", ...(await vault.writeAttachment(normalizeAttachmentPath(`${folder || "adjuntos"}/${base}`), f.buffer)) });
+        continue;
+      }
+      if (f.size > MAX_NOTE_BYTES) return res.status(400).json({ error: `${base} supera los 2 MB` });
       const slug = normalizeSlug(folder ? `${folder}/${base}` : base);
       const content = f.buffer.toString("utf8");
       const prev = await vault.readNote(slug);
       if (prev?.content === content) {
-        saved.push({ slug, unchanged: true });
+        saved.push({ kind: "note", slug, unchanged: true });
         continue;
       }
       await vault.writeNote(slug, content);
       await vault.saveRevision(slug, content, { author: "subida", message: prev ? "reemplazo por subida" : "subida inicial" });
       queueSummary(slug);
-      saved.push({ slug, replaced: Boolean(prev) });
+      saved.push({ kind: "note", slug, replaced: Boolean(prev) });
     }
-    if (!saved.length) return res.status(400).json({ error: "no se recibió ningún archivo .md" });
+    if (!saved.length) return res.status(400).json({ error: "no se recibió ningún archivo .md ni imagen" });
     res.status(201).json({ saved });
+  }));
+
+  // Imágenes del vault. sendFile con root impide salir del vault y rechaza archivos ocultos.
+  app.get("/files/*rel", wrap(async (req, res) => {
+    const rel = normalizeAttachmentPath(req.params.rel.join("/"));
+    res.sendFile(rel, { root: vaultDir, dotfiles: "deny", headers: { "X-Content-Type-Options": "nosniff" } }, (err) => {
+      if (err && !res.headersSent) res.status(err.status === 404 ? 404 : 500).json({ error: "archivo no encontrado" });
+    });
   }));
 
   app.get("/api/proposals", wrap(async (req, res) => {
