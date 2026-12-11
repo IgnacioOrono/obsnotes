@@ -20,10 +20,24 @@ export function createProposals({ dataDir, vault }) {
     return path.join(dir, `${id}.json`);
   };
 
+  // Escritura atómica (archivo temporal + rename): una lectura concurrente nunca ve un JSON a medias.
   async function save(p) {
     await fs.mkdir(dir, { recursive: true });
-    await fs.writeFile(file(p.id), JSON.stringify(p, null, 2));
+    const tmp = `${file(p.id)}.${crypto.randomBytes(4).toString("hex")}.tmp`;
+    await fs.writeFile(tmp, JSON.stringify(p, null, 2));
+    await fs.rename(tmp, file(p.id));
     return p;
+  }
+
+  // Las operaciones de leer-modificar-guardar sobre una misma propuesta van en fila. Si no,
+  // la revisión de IA que termina tarde podía pisar un rechazo y dejar la propuesta abierta.
+  const queues = new Map();
+  function locked(id, fn) {
+    const run = (queues.get(id) ?? Promise.resolve()).then(fn);
+    const tail = run.catch(() => {});
+    queues.set(id, tail);
+    tail.then(() => { if (queues.get(id) === tail) queues.delete(id); });
+    return run;
   }
 
   async function get(id) {
@@ -42,7 +56,7 @@ export function createProposals({ dataDir, vault }) {
     } catch (e) {
       if (e.code !== "ENOENT") throw e;
     }
-    const all = await Promise.all(files.filter((f) => f.endsWith(".json")).map((f) => get(f.slice(0, -5))));
+    const all = await Promise.all(files.filter((f) => /^[\w-]+\.json$/.test(f)).map((f) => get(f.slice(0, -5))));
     return all
       .filter((p) => p && (!status || p.status === status) && (!slug || p.slug === slug))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -69,13 +83,13 @@ export function createProposals({ dataDir, vault }) {
     });
   }
 
-  async function update(id, patch) {
+  const update = (id, patch) => locked(id, async () => {
     const p = await get(id);
     if (!p) throw new ProposalError("propuesta no encontrada", 404);
     return save({ ...p, ...patch });
-  }
+  });
 
-  async function approve(id, { reviewer } = {}) {
+  const approve = (id, { reviewer } = {}) => locked(id, async () => {
     const p = await get(id);
     if (!p) throw new ProposalError("propuesta no encontrada", 404);
     if (p.status !== "open") throw new ProposalError(`la propuesta ya está en estado "${p.status}"`, 409);
@@ -100,9 +114,9 @@ export function createProposals({ dataDir, vault }) {
       reviewer: (reviewer || "").trim() || "revisor",
       resolvedAt: new Date().toISOString(),
     });
-  }
+  });
 
-  async function reject(id, { reviewer, reason } = {}) {
+  const reject = (id, { reviewer, reason } = {}) => locked(id, async () => {
     const p = await get(id);
     if (!p) throw new ProposalError("propuesta no encontrada", 404);
     if (p.status !== "open") throw new ProposalError(`la propuesta ya está en estado "${p.status}"`, 409);
@@ -113,7 +127,7 @@ export function createProposals({ dataDir, vault }) {
       reason: (reason || "").trim(),
       resolvedAt: new Date().toISOString(),
     });
-  }
+  });
 
   return { create, get, list, update, approve, reject, hashContent };
 }

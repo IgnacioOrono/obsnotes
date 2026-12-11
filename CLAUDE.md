@@ -38,6 +38,7 @@ Un solo proceso Express (`server/app.js`, que exporta `createApp`; `server/index
 - `POST /api/proposals` exige que el `baseHash` enviado por el editor coincida con la nota actual (409 si no).
 - `approve` vuelve a comparar hashes: si el artículo cambió mientras tanto, la propuesta pasa a `conflict` y no se fusiona. No hay merge de tres vías.
 - Al fusionar se escribe la nota, se guarda la revisión y se vuelve a generar el resumen.
+- Toda operación que lee, modifica y guarda una propuesta (`update`, `approve`, `reject`) pasa por `locked(id, …)` y se ejecuta en fila, y `save` escribe de forma atómica (temporal + `rename`). Si no, la revisión de IA que termina tarde puede pisar un rechazo, o una lectura puede ver un JSON a medias. Usá el mismo patrón si agregás operaciones.
 - Las subidas directas (`POST /api/upload`) no pasan por propuestas: escriben la nota y guardan una revisión.
 
 **IA** (`server/ai.js`) es el único módulo que habla con Claude:
