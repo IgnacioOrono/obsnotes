@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Bóveda</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="#/">Bóveda</a>
+    <input id="search" type="search" placeholder="Buscar…" aria-label="Buscar notas" autocomplete="off">
+    <div class="actions">
+      <button id="upload-btn" type="button">Subir .md</button>
+      <a class="button ghost" href="#/new">Nueva</a>
+    </div>
+    <input id="file-input" type="file" accept=".md,.markdown,text/markdown" multiple hidden>
+    <nav id="tree" aria-label="Notas"></nav>
+    <a class="pending-link" href="#/proposals">Cambios pendientes <span id="pending-count" class="badge" hidden></span></a>
+  </aside>
+
+  <main id="main" tabindex="-1"></main>
+
+  <div id="drop-overlay" hidden><p>Soltá los archivos .md para subirlos</p></div>
+  <output id="toast" aria-live="polite"></output>
+</body>
+</html>
