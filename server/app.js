@@ -10,6 +10,10 @@ import { createAI } from "./ai.js";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
 
+// Un error de IA se reintenta solo al abrir la nota, pero no más de una vez por minuto,
+// para no llamar a la API en cada visita si el problema persiste.
+const ERROR_RETRY_MS = 60_000;
+
 const toDiff = (a, b) => diffLines(a ?? "", b ?? "").map((p) => ({
   value: p.value,
   type: p.added ? "add" : p.removed ? "del" : "same",
@@ -46,7 +50,7 @@ export function createApp({
         await vault.setMeta(slug, { status: "ready", hash: note.hash, ...result, generatedAt: new Date().toISOString() });
       } catch (error) {
         logger.warn?.(`[ai] resumen de "${slug}" falló: ${error.message}`);
-        await vault.setMeta(slug, { status: "error", hash: note.hash, error: error.message });
+        await vault.setMeta(slug, { status: "error", hash: note.hash, error: error.message, failedAt: new Date().toISOString() });
       }
     })());
   }
@@ -83,7 +87,8 @@ export function createApp({
     const slugs = await vault.listSlugs();
     const links = Object.fromEntries(extractLinks(note.content).map((l) => [l, resolveLink(l, slugs)]));
     let meta = await vault.getMeta(slug);
-    if (!meta || meta.hash !== note.hash) {
+    const retryError = meta?.status === "error" && Date.now() - Date.parse(meta.failedAt ?? 0) > ERROR_RETRY_MS;
+    if (!meta || meta.hash !== note.hash || retryError) {
       queueSummary(slug);
       meta = { status: "pending" };
     }

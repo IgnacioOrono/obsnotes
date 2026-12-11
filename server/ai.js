@@ -55,11 +55,13 @@ export function createAI({ client } = {}) {
         messages: [{ role: "user", content: userContent }],
       });
     } catch (error) {
-      if (error instanceof Anthropic.AuthenticationError)
-        throw new AIError("Sin credenciales válidas de Claude (ant auth login o ANTHROPIC_API_KEY).");
+      const noAuth = error instanceof Anthropic.AuthenticationError || /authentication method/i.test(error?.message ?? "");
+      if (noAuth) {
+        if (!client) anthropic = undefined; // que el próximo intento vuelva a buscar credenciales
+        throw new AIError("Sin credenciales de Claude: definí ANTHROPIC_API_KEY (o corré ant auth login) y reiniciá el servidor.");
+      }
       if (error instanceof Anthropic.RateLimitError) throw new AIError("Límite de uso de la API alcanzado; probá más tarde.");
       if (error instanceof Anthropic.APIError) throw new AIError(`Error de la API (${error.status}): ${error.message}`);
-      // Sin credenciales, el SDK falla antes de enviar la petición.
       throw new AIError(`No se pudo llamar a Claude: ${error?.message || error}`);
     }
     if (response.stop_reason === "refusal")

@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import path from "node:path";
 import { startApp, fakeAI } from "./helpers.js";
 
 test("subir .md crea la nota, guarda historial y genera resumen", async (t) => {
@@ -108,4 +110,22 @@ test("si la IA falla, la nota se guarda igual con estado de error", async (t) =>
   const note = await req("GET", "/api/note?slug=A");
   assert.equal(note.body.meta.status, "error");
   assert.match(note.body.meta.error, /credenciales/);
+});
+
+test("un error de IA viejo se reintenta al abrir la nota", async (t) => {
+  const ai = fakeAI({ fail: true });
+  const { req, upload, idle, dir } = await startApp(t, { ai });
+  await upload({ "A.md": "# A" });
+  await idle();
+  await req("GET", "/api/note?slug=A"); // error reciente: no reintenta
+  await idle();
+  assert.equal(ai.calls.length, 1);
+
+  const metaFile = path.join(dir, "data", "meta", "A.json");
+  const meta = JSON.parse(await fs.readFile(metaFile, "utf8"));
+  await fs.writeFile(metaFile, JSON.stringify({ ...meta, failedAt: "2020-01-01T00:00:00Z" }));
+  const again = await req("GET", "/api/note?slug=A");
+  assert.equal(again.body.meta.status, "pending");
+  await idle();
+  assert.equal(ai.calls.length, 2);
 });

@@ -21,7 +21,7 @@ No hay paso de build, ni bundler, ni linter configurado: el frontend es JS vanil
 
 ## Credenciales de Claude
 
-`server/ai.js` usa `new Anthropic()` sin argumentos: toma `ANTHROPIC_API_KEY` o una sesión de `ant auth login`. Sin credenciales la app funciona igual: los resúmenes y las revisiones quedan en estado `error` con el motivo y pueden regenerarse desde la UI. `WIKI_MODEL` cambia el modelo (por defecto `claude-opus-5-5`).
+`server/ai.js` usa `new Anthropic()` sin argumentos: toma `ANTHROPIC_API_KEY` o una sesión de `ant auth login`. Sin credenciales la app funciona igual: los resúmenes y las revisiones quedan en estado `error` con el motivo y pueden regenerarse desde la UI. Un resumen en `error` también se reintenta solo al abrir la nota si falló hace más de un minuto (`failedAt` en la meta). La variable de entorno se lee al arrancar: después de definirla hay que reiniciar el servidor. `WIKI_MODEL` cambia el modelo (por defecto `claude-opus-5-5`).
 
 ## Arquitectura
 
