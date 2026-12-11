@@ -10,6 +10,9 @@ const noteHref = (slug) => `#/note/${enc(slug)}`;
 
 let notes = [];
 let currentLinks = {}; // destino de [[enlace]] -> slug resuelto (o null)
+let currentEmbeds = {}; // destino de ![[imagen.png]] -> ruta del adjunto en el vault (o null)
+const IMAGE_RE = /\.(png|jpe?g|gif|webp|avif|bmp)$/i;
+const fileHref = (rel) => `/files/${rel.split("/").map(enc).join("/")}`;
 let pollTimer = null;
 
 async function api(url, opts = {}) {
@@ -31,9 +34,35 @@ function toast(msg) {
   toast.timer = setTimeout(() => t.classList.remove("show"), 3500);
 }
 
-// [[Destino]], [[Destino|alias]], [[Destino#sección]] como token inline de marked (no toca bloques de código).
+const wikilinkHtml = (target, alias) => {
+  const slug = currentLinks[target];
+  const label = esc(alias || target);
+  return slug
+    ? `<a class="wikilink" href="${noteHref(slug)}">${label}</a>`
+    : `<a class="wikilink missing" href="#/new?slug=${enc(target)}" title="No existe: crear artículo">${label}</a>`;
+};
+
+// Sintaxis de Obsidian como extensiones de marked, así no se procesa dentro del código.
 marked.use({
   extensions: [{
+    // ![[imagen.png]], ![[imagen.png|300]] (ancho) o ![[imagen.png|texto alternativo]]; ![[Nota]] queda como enlace.
+    name: "embed",
+    level: "inline",
+    start: (src) => src.indexOf("![["),
+    tokenizer(src) {
+      const m = /^!\[\[([^\]|#\n]+)(?:#[^\]|\n]*)?(?:\|([^\]\n]+))?\]\]/.exec(src);
+      if (m) return { type: "embed", raw: m[0], target: m[1].trim(), alias: m[2]?.trim() };
+    },
+    renderer({ target, alias }) {
+      if (!IMAGE_RE.test(target)) return wikilinkHtml(target, alias);
+      const rel = currentEmbeds[target];
+      if (!rel) return `<span class="embed-missing" title="Subila con el botón «Subir»">Falta la imagen «${esc(target)}»</span>`;
+      const size = /^(\d+)(?:x(\d+))?$/.exec(alias ?? "");
+      const dims = size ? ` width="${size[1]}"${size[2] ? ` height="${size[2]}"` : ""}` : "";
+      return `<img src="${fileHref(rel)}" alt="${esc(size ? target : alias || target)}" loading="lazy"${dims}>`;
+    },
+  }, {
+    // [[Destino]], [[Destino|alias]], [[Destino#sección]]
     name: "wikilink",
     level: "inline",
     start: (src) => src.indexOf("[["),
@@ -41,12 +70,38 @@ marked.use({
       const m = /^\[\[([^\]|#\n]+)(?:#[^\]|\n]*)?(?:\|([^\]\n]+))?\]\]/.exec(src);
       if (m) return { type: "wikilink", raw: m[0], target: m[1].trim(), alias: m[2]?.trim() };
     },
-    renderer({ target, alias }) {
-      const slug = currentLinks[target];
-      const label = esc(alias || target);
-      return slug
-        ? `<a class="wikilink" href="${noteHref(slug)}">${label}</a>`
-        : `<a class="wikilink missing" href="#/new?slug=${enc(target)}" title="No existe: crear artículo">${label}</a>`;
+    renderer: ({ target, alias }) => wikilinkHtml(target, alias),
+  }, {
+    // ==resaltado==
+    name: "highlight",
+    level: "inline",
+    start: (src) => src.indexOf("=="),
+    tokenizer(src) {
+      const m = /^==(?=\S)([^\n]*?\S)==/.exec(src);
+      if (m) return { type: "highlight", raw: m[0], tokens: this.lexer.inlineTokens(m[1]) };
+    },
+    renderer(token) { return `<mark>${this.parser.parseInline(token.tokens)}</mark>`; },
+  }, {
+    // Callouts: > [!NOTE] Título opcional; con - o + después del tipo se pueden plegar.
+    name: "callout",
+    level: "block",
+    start: (src) => src.match(/^ {0,3}> ?\[!/m)?.index,
+    tokenizer(src) {
+      const m = /^ {0,3}> ?\[!([\w-]+)\]([+-]?)[ \t]*([^\n]*)\n?((?: {0,3}>[^\n]*(?:\n|$))*)/.exec(src);
+      if (!m) return;
+      const body = m[4].replace(/^ {0,3}> ?/gm, "");
+      return {
+        type: "callout", raw: m[0], kind: m[1].toLowerCase(), fold: m[2],
+        title: this.lexer.inlineTokens(m[3].trim() || m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase()),
+        tokens: this.lexer.blockTokens(body),
+      };
+    },
+    renderer(token) {
+      const title = this.parser.parseInline(token.title);
+      const body = this.parser.parse(token.tokens);
+      return token.fold
+        ? `<details class="callout" data-callout="${esc(token.kind)}"${token.fold === "+" ? " open" : ""}><summary class="callout-title">${title}</summary><div class="callout-body">${body}</div></details>`
+        : `<div class="callout" data-callout="${esc(token.kind)}"><div class="callout-title">${title}</div><div class="callout-body">${body}</div></div>`;
     },
   }],
 });
@@ -89,16 +144,24 @@ function markCurrent() {
 }
 
 // ---------- Subida ----------
+const UPLOADABLE_RE = /\.(md|markdown|png|jpe?g|gif|webp|avif|bmp)$/i;
+
 async function uploadFiles(fileList) {
-  const files = [...fileList].filter((f) => /\.(md|markdown)$/i.test(f.name));
-  if (!files.length) return toast("Solo se aceptan archivos .md");
+  const files = [...fileList].filter((f) => UPLOADABLE_RE.test(f.name));
+  if (!files.length) return toast("Solo se aceptan notas .md e imágenes (png, jpg, gif, webp)");
   const form = new FormData();
   files.forEach((f) => form.append("files", f, f.name));
   try {
     const { saved } = await api("/api/upload", { method: "POST", body: form });
+    const notesSaved = saved.filter((s) => s.kind === "note");
+    const images = saved.length - notesSaved.length;
     await refreshSidebar();
-    toast(`${saved.length} archivo(s) subido(s). Generando resúmenes…`);
-    if (saved.length === 1) location.hash = noteHref(saved[0].slug);
+    toast([
+      notesSaved.length && `${notesSaved.length} nota(s)`,
+      images && `${images} imagen(es)`,
+    ].filter(Boolean).join(" y ") + " subida(s)." + (notesSaved.some((s) => !s.unchanged) ? " Generando resúmenes…" : ""));
+    if (notesSaved.length === 1 && !images) location.hash = noteHref(notesSaved[0].slug);
+    else if (images) route(); // la nota abierta puede tener imágenes nuevas
   } catch (e) {
     toast(`Error al subir: ${e.message}`);
   }
@@ -164,6 +227,7 @@ const views = {
       return;
     }
     currentLinks = note.links;
+    currentEmbeds = note.embeds ?? {};
     const folder = note.slug.includes("/") ? note.slug.split("/").slice(0, -1).join(" / ") : "";
     main.innerHTML = `<article class="page">
       ${folder ? `<div class="breadcrumbs">${esc(folder)}</div>` : ""}

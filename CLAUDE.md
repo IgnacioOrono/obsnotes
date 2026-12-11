@@ -49,7 +49,7 @@ Un solo proceso Express (`server/app.js`, que exporta `createApp`; `server/index
 
 **Frontend** (`public/app.js`):
 - Es una SPA con router por hash (`#/note/<slug>`, `#/edit/<slug>`, `#/new`, `#/proposals`, `#/proposal/<id>`, `#/history/<slug>`, `#/revision/<slug>/<id>`).
-- Los `[[wikilinks]]` son una extensión inline de `marked`, así que no se procesan dentro del código. Se resuelven con el mapa `links` que devuelve el servidor: `resolveLink` hace coincidir la ruta exacta y después el nombre de archivo sin distinguir mayúsculas, como Obsidian. Los enlaces inexistentes se muestran en rojo y llevan a proponer el artículo.
+- La sintaxis de Obsidian son extensiones de `marked`, así que no se procesa dentro del código: `[[wikilinks]]`, `![[imagen.png|ancho]]`, `==resaltado==` y callouts `> [!tipo]` (plegables con `-`/`+`). Las imágenes se resuelven con el mapa `embeds` que devuelve `GET /api/note`, y las que faltan se muestran como aviso. `extractLinks` ignora las imágenes, así que no aparecen como artículos inexistentes. Los wikilinks se resuelven con el mapa `links` que devuelve el servidor: `resolveLink` hace coincidir la ruta exacta y después el nombre de archivo sin distinguir mayúsculas, como Obsidian. Los enlaces inexistentes se muestran en rojo y llevan a proponer el artículo.
 - Todo HTML generado desde markdown pasa por `DOMPurify`, y el texto interpolado, por `esc()`.
 
 ## Tests

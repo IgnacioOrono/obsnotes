@@ -108,7 +108,32 @@ main { padding: 48px clamp(20px, 6vw, 80px); outline: none; }
 .prose blockquote { margin: 1em 0; padding: .2em 1em; border-left: 3px solid var(--border); color: var(--muted); }
 .prose table { border-collapse: collapse; width: 100%; font-size: 15px; }
 .prose th, .prose td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; }
-.prose img { max-width: 100%; }
+.prose img { max-width: 100%; height: auto; border-radius: 6px; }
+.prose mark { background: light-dark(#fbe7a1, #5a4a12); color: inherit; padding: 0 .15em; border-radius: 3px; }
+.embed-missing {
+  display: inline-block; font-size: 13px; color: var(--missing);
+  border: 1px dashed currentColor; border-radius: 6px; padding: 2px 8px;
+}
+
+/* Callouts de Obsidian: > [!note], > [!info], > [!question]… */
+.callout {
+  --c: var(--accent);
+  margin: 1.2em 0; padding: 10px 16px;
+  border: 1px solid color-mix(in srgb, var(--c) 30%, transparent);
+  border-left: 3px solid var(--c);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--c) 7%, var(--bg));
+}
+.callout-title { font-weight: 600; color: var(--c); }
+details.callout > summary { cursor: pointer; }
+.callout-body > :first-child { margin-top: .4em; }
+.callout-body > :last-child { margin-bottom: 0; }
+.callout:is([data-callout="note"], [data-callout="info"], [data-callout="todo"]) { --c: light-dark(#2563eb, #60a5fa); }
+.callout:is([data-callout="summary"], [data-callout="abstract"], [data-callout="tldr"], [data-callout="tip"], [data-callout="hint"]) { --c: light-dark(#0d9488, #2dd4bf); }
+.callout:is([data-callout="success"], [data-callout="check"], [data-callout="done"]) { --c: light-dark(#16a34a, #4ade80); }
+.callout:is([data-callout="question"], [data-callout="help"], [data-callout="faq"], [data-callout="warning"], [data-callout="caution"], [data-callout="attention"]) { --c: light-dark(#d97706, #fbbf24); }
+.callout:is([data-callout="failure"], [data-callout="fail"], [data-callout="missing"], [data-callout="danger"], [data-callout="error"], [data-callout="bug"]) { --c: light-dark(#dc2626, #f87171); }
+.callout:is([data-callout="example"], [data-callout="quote"], [data-callout="cite"]) { --c: light-dark(#7c3aed, #a78bfa); }
 a.wikilink.missing { color: var(--missing); }
 
 .backlinks { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--border); font-size: 14px; }
