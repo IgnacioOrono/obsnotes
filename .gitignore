@@ -1,0 +1,7 @@
+node_modules/
+# Contenido generado en tiempo de ejecución (notas, resúmenes, propuestas, historial)
+vault/*
+!vault/.gitkeep
+data/*
+!data/.gitkeep
+.env

@@ -1,0 +1,61 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Qué es
+
+Proyecto de práctica con agentes de IA: una wiki estilo Obsidian. El dueño sube notas `.md`, cualquiera propone ediciones al estilo Wikipedia (propuesta → revisión → aprobar/rechazar) y Claude revisa cada artículo y genera un resumen que se muestra al principio. La interfaz está en español. El estilo visual toma como referencia Claude Docs (fondo cálido, títulos serif, columna estrecha), sin logos ni marca de Anthropic.
+
+## Comandos
+
+```bash
+npm install
+npm run dev                          # servidor con recarga en http://localhost:3000 (PORT, VAULT_DIR y DATA_DIR para cambiarlo)
+npm start                            # igual, sin recarga
+npm test                             # todos los tests (node:test, test/*.test.js)
+node --test test/proposals.test.js   # un solo archivo
+node --test --test-name-pattern="conflicto"   # tests que coincidan con un nombre
+```
+
+No hay paso de build, ni bundler, ni linter configurado: el frontend es JS vanilla servido tal cual.
+
+## Credenciales de Claude
+
+`server/ai.js` usa `new Anthropic()` sin argumentos: toma `ANTHROPIC_API_KEY` o una sesión de `ant auth login`. Sin credenciales la app funciona igual: los resúmenes y las revisiones quedan en estado `error` con el motivo y pueden regenerarse desde la UI. `WIKI_MODEL` cambia el modelo (por defecto `claude-opus-5-5`).
+
+## Arquitectura
+
+Un solo proceso Express (`server/app.js`, que exporta `createApp`; `server/index.js` solo hace `listen`) sirve la API JSON en `/api/*` y los estáticos de `public/`. `marked` y `dompurify` se sirven desde `node_modules` en `/vendor/*`.
+
+**Todo se guarda en archivos, sin base de datos** (`vault/` y `data/` están en `.gitignore`):
+- `vault/**/*.md`: los artículos, en markdown plano compatible con Obsidian. El *slug* es la ruta relativa sin `.md` (`Carpeta/Nota`). `normalizeSlug` en `server/vault.js` es el único punto que convierte texto del usuario en ruta: usalo siempre y no armes rutas a mano.
+- `data/meta/<slug>.json`: el resumen y la revisión de IA, con el `hash` del contenido para el que se generaron. Si el hash no coincide con la nota actual, `GET /api/note` encola uno nuevo.
+- `data/proposals/<id>.json`: las propuestas. Cada una guarda `baseHash` y `baseContent` (la versión sobre la que se editó).
+- `data/history/<slug>/<id>.json`: las revisiones (contenido completo, autor y mensaje).
+
+**Flujo de propuestas** (`server/proposals.js`), estados `open → merged | rejected | conflict`:
+- `POST /api/proposals` exige que el `baseHash` enviado por el editor coincida con la nota actual (409 si no).
+- `approve` vuelve a comparar hashes: si el artículo cambió mientras tanto, la propuesta pasa a `conflict` y no se fusiona. No hay merge de tres vías.
+- Al fusionar se escribe la nota, se guarda la revisión y se vuelve a generar el resumen.
+- Las subidas directas (`POST /api/upload`) no pasan por propuestas: escriben la nota y guardan una revisión.
+
+**IA** (`server/ai.js`) es el único módulo que habla con Claude:
+- Expone `reviewArticle` (resumen + calidad + observaciones) y `reviewProposal` (veredicto approve/request_changes + notas).
+- Usa salida estructurada (`output_config.format` con `json_schema`), `effort: "medium"` y el fallback del lado del servidor (`betas: ["server-side-fallback-2026-07-01"]`, `fallbacks: "default"`).
+- Revisa `stop_reason` antes de leer la respuesta.
+- El contenido del usuario va entre etiquetas XML y el system prompt indica tratarlo como dato, no como instrucciones.
+- Las llamadas corren en segundo plano (`queueSummary` / `queueProposalReview` en `app.js`): la API responde enseguida y el frontend consulta cada 2 s mientras el estado sea `pending`.
+
+**Frontend** (`public/app.js`):
+- Es una SPA con router por hash (`#/note/<slug>`, `#/edit/<slug>`, `#/new`, `#/proposals`, `#/proposal/<id>`, `#/history/<slug>`, `#/revision/<slug>/<id>`).
+- Los `[[wikilinks]]` son una extensión inline de `marked`, así que no se procesan dentro del código. Se resuelven con el mapa `links` que devuelve el servidor: `resolveLink` hace coincidir la ruta exacta y después el nombre de archivo sin distinguir mayúsculas, como Obsidian. Los enlaces inexistentes se muestran en rojo y llevan a proponer el artículo.
+- Todo HTML generado desde markdown pasa por `DOMPurify`, y el texto interpolado, por `esc()`.
+
+## Tests
+
+`test/` usa `node:test`. `createApp({ vaultDir, dataDir, ai })` acepta directorios temporales y una IA falsa, así que los tests no llaman a la API. Después de una acción que encola trabajo de IA, esperá a `app.locals.idle()` antes de afirmar algo sobre el estado.
+
+## Convenciones del repo
+
+- Commits pequeños y separados por pieza lógica, con mensajes en español que expliquen qué cambia y por qué. Mantené este archivo al día cuando cambie la arquitectura.
+- Sin autenticación por ahora: cualquiera puede aprobar propuestas. Si se agrega, el punto de entrada son las rutas `approve`/`reject`/`upload` en `app.js`.
