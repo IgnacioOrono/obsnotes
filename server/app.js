@@ -75,7 +75,7 @@ export function createApp({
   app.use(express.json({ limit: "2mb" }));
   const upload = multer({
     storage: multer.memoryStorage(),
-    limits: { fileSize: 10 * 1024 * 1024, files: 300 },
+    limits: { fileSize: 10 * 1024 * 1024, files: 100 }, // el frontend sube carpetas en tandas
     fileFilter: (_req, file, cb) => cb(null, /\.(md|markdown)$/i.test(file.originalname) || isImageName(file.originalname)),
   });
 
@@ -111,20 +111,32 @@ export function createApp({
 
   app.get("/api/search", wrap(async (req, res) => res.json(await vault.search(String(req.query.q ?? "")))));
 
-  // Subida directa (el dueño del vault): notas .md e imágenes.
-  // Las notas se escriben y guardan una revisión; las imágenes van a la carpeta indicada
-  // (o a adjuntos/) y se resuelven por nombre, como en Obsidian, sin importar dónde estén.
+  // Subida directa (el dueño del vault): notas .md e imágenes, sueltas o carpetas enteras.
+  // `paths` (JSON, en el mismo orden que los archivos) trae la ruta relativa de cada uno
+  // cuando se sube una carpeta; `folder` es un prefijo opcional para todos.
+  // Las notas guardan una revisión. Una imagen sin carpeta va a adjuntos/; da igual dónde
+  // quede porque se resuelve por nombre, como en Obsidian.
   app.post("/api/upload", upload.array("files"), wrap(async (req, res) => {
     const folder = String(req.body?.folder ?? "").trim();
+    let paths = [];
+    try {
+      paths = JSON.parse(req.body?.paths ?? "[]");
+    } catch {
+      return res.status(400).json({ error: "paths inválido" });
+    }
+    if (!Array.isArray(paths)) return res.status(400).json({ error: "paths inválido" });
     const saved = [];
-    for (const f of req.files ?? []) {
+    for (const [i, f] of (req.files ?? []).entries()) {
       const base = Buffer.from(f.originalname, "latin1").toString("utf8"); // multer entrega latin1
-      if (isImageName(base)) {
-        saved.push({ kind: "attachment", ...(await vault.writeAttachment(normalizeAttachmentPath(`${folder || "adjuntos"}/${base}`), f.buffer)) });
+      const rel = typeof paths[i] === "string" && paths[i].trim() ? paths[i] : base;
+      const full = folder ? `${folder}/${rel}` : rel;
+      if (isImageName(rel)) {
+        const target = normalizeAttachmentPath(full.includes("/") ? full : `adjuntos/${full}`);
+        saved.push({ kind: "attachment", ...(await vault.writeAttachment(target, f.buffer)) });
         continue;
       }
       if (f.size > MAX_NOTE_BYTES) return res.status(400).json({ error: `${base} supera los 2 MB` });
-      const slug = normalizeSlug(folder ? `${folder}/${base}` : base);
+      const slug = normalizeSlug(full);
       const content = f.buffer.toString("utf8");
       const prev = await vault.readNote(slug);
       if (prev?.content === content) {

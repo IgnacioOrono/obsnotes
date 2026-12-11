@@ -7,6 +7,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const enc = encodeURIComponent;
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleString("es", { dateStyle: "medium", timeStyle: "short" }) : "");
 const noteHref = (slug) => `#/note/${enc(slug)}`;
+const folderHref = (path) => `#/folder/${enc(path)}`;
 
 let notes = [];
 let currentLinks = {}; // destino de [[enlace]] -> slug resuelto (o null)
@@ -145,26 +146,123 @@ function markCurrent() {
 
 // ---------- Subida ----------
 const UPLOADABLE_RE = /\.(md|markdown|png|jpe?g|gif|webp|avif|bmp)$/i;
+const BATCH = 40; // archivos por petición: una carpeta grande se sube en tandas
+
+// items: [{ file, path? }]. path es la ruta relativa dentro del vault (solo al subir carpetas).
+async function sendFiles(items) {
+  const saved = [];
+  for (let i = 0; i < items.length; i += BATCH) {
+    const chunk = items.slice(i, i + BATCH);
+    const form = new FormData();
+    chunk.forEach(({ file }) => form.append("files", file, file.name));
+    form.append("paths", JSON.stringify(chunk.map(({ path }) => path ?? "")));
+    if (items.length > BATCH) toast(`Subiendo… ${Math.min(i + BATCH, items.length)} de ${items.length}`);
+    saved.push(...(await api("/api/upload", { method: "POST", body: form })).saved);
+  }
+  return saved;
+}
+
+function reportUpload(saved) {
+  const notesSaved = saved.filter((s) => s.kind === "note");
+  const images = saved.length - notesSaved.length;
+  toast([
+    notesSaved.length && `${notesSaved.length} nota(s)`,
+    images && `${images} imagen(es)`,
+  ].filter(Boolean).join(" y ") + " subida(s)." + (notesSaved.some((s) => !s.unchanged) ? " Generando resúmenes…" : ""));
+  return notesSaved;
+}
 
 async function uploadFiles(fileList) {
   const files = [...fileList].filter((f) => UPLOADABLE_RE.test(f.name));
   if (!files.length) return toast("Solo se aceptan notas .md e imágenes (png, jpg, gif, webp)");
-  const form = new FormData();
-  files.forEach((f) => form.append("files", f, f.name));
   try {
-    const { saved } = await api("/api/upload", { method: "POST", body: form });
-    const notesSaved = saved.filter((s) => s.kind === "note");
-    const images = saved.length - notesSaved.length;
+    const saved = await sendFiles(files.map((file) => ({ file })));
     await refreshSidebar();
-    toast([
-      notesSaved.length && `${notesSaved.length} nota(s)`,
-      images && `${images} imagen(es)`,
-    ].filter(Boolean).join(" y ") + " subida(s)." + (notesSaved.some((s) => !s.unchanged) ? " Generando resúmenes…" : ""));
-    if (notesSaved.length === 1 && !images) location.hash = noteHref(notesSaved[0].slug);
-    else if (images) route(); // la nota abierta puede tener imágenes nuevas
+    const notesSaved = reportUpload(saved);
+    if (notesSaved.length === 1 && saved.length === 1) location.hash = noteHref(notesSaved[0].slug);
+    else route(); // la nota abierta puede tener imágenes nuevas
   } catch (e) {
     toast(`Error al subir: ${e.message}`);
   }
+}
+
+// Ruta relativa de Obsidian -> ruta dentro de la carpeta subida, o null si se descarta.
+// .obsidian (configuración) se ignora. De otras carpetas ocultas como .trash solo se rescatan
+// las imágenes, a <carpeta>/adjuntos/: las notas de .trash están borradas.
+function folderPath(rest) {
+  const parts = rest.split("/");
+  const name = parts.at(-1);
+  if (!UPLOADABLE_RE.test(name) || parts.includes(".obsidian")) return null;
+  if (!parts.some((p) => p.startsWith("."))) return rest;
+  return IMAGE_RE.test(name) && !name.startsWith(".") ? `adjuntos/${name}` : null;
+}
+
+// entries: [{ file, path: "Carpeta/sub/nota.md" }], una o varias carpetas raíz.
+async function uploadFolders(entries) {
+  const roots = new Map();
+  for (const { file, path } of entries) {
+    const [root, ...rest] = path.split("/");
+    const rel = rest.length ? folderPath(rest.join("/")) : null;
+    if (!rel) continue;
+    if (!roots.has(root)) roots.set(root, []);
+    roots.get(root).push({ file, rel });
+  }
+  if (!roots.size) return toast("La carpeta no tiene notas .md ni imágenes");
+  let last;
+  for (const [root, items] of roots) {
+    const name = await askFolderName(root, items);
+    if (!name) continue;
+    try {
+      reportUpload(await sendFiles(items.map(({ file, rel }) => ({ file, path: `${name}/${rel}` }))));
+      last = name;
+    } catch (e) {
+      toast(`Error al subir «${name}»: ${e.message}`);
+    }
+  }
+  await refreshSidebar();
+  if (last) location.hash = folderHref(last);
+}
+
+// Pide el nombre con el que se guarda la carpeta (por defecto, el suyo).
+function askFolderName(root, items) {
+  const dialog = $("#folder-dialog");
+  const input = dialog.querySelector("input");
+  const notesCount = items.filter((i) => !IMAGE_RE.test(i.rel)).length;
+  dialog.querySelector(".count").textContent =
+    `${notesCount} nota(s) y ${items.length - notesCount} imagen(es) de «${root}».`;
+  input.value = root;
+  dialog.returnValue = "";
+  dialog.showModal();
+  input.select();
+  return new Promise((resolve) => {
+    dialog.addEventListener("close", () => {
+      const name = input.value.trim().replace(/[\\/]+/g, " ").trim();
+      resolve(dialog.returnValue === "ok" && name ? name : null);
+    }, { once: true });
+  });
+}
+
+// Recorre las carpetas soltadas con la API de entradas del navegador.
+async function readDropped(items) {
+  const out = [];
+  const readAll = (reader) => new Promise((resolve, reject) => {
+    const acc = [];
+    const next = () => reader.readEntries((batch) => (batch.length ? (acc.push(...batch), next()) : resolve(acc)), reject);
+    next();
+  });
+  async function walk(entry, prefix) {
+    const path = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.isFile) out.push({ file: await new Promise((res, rej) => entry.file(res, rej)), path });
+    else if (entry.isDirectory && entry.name !== ".obsidian")
+      for (const child of await readAll(entry.createReader())) await walk(child, path);
+  }
+  const entries = [...items].map((i) => i.webkitGetAsEntry?.()).filter(Boolean);
+  const loose = [];
+  for (const e of entries) {
+    if (e.isDirectory) await walk(e, "");
+    else loose.push(await new Promise((res, rej) => e.file(res, rej)));
+  }
+  return { folders: out, loose };
 }
 
 $("#upload-btn").addEventListener("click", () => $("#file-input").click());
@@ -172,17 +270,24 @@ $("#file-input").addEventListener("change", (e) => {
   uploadFiles(e.target.files);
   e.target.value = "";
 });
+$("#folder-btn").addEventListener("click", () => $("#folder-input").click());
+$("#folder-input").addEventListener("change", (e) => {
+  uploadFolders([...e.target.files].map((file) => ({ file, path: file.webkitRelativePath })));
+  e.target.value = "";
+});
 let dragDepth = 0;
 const hasFiles = (e) => e.dataTransfer?.types.includes("Files");
 addEventListener("dragenter", (e) => { if (hasFiles(e)) { dragDepth++; $("#drop-overlay").hidden = false; } });
 addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; $("#drop-overlay").hidden = true; } });
 addEventListener("dragover", (e) => { if (hasFiles(e)) e.preventDefault(); });
-addEventListener("drop", (e) => {
+addEventListener("drop", async (e) => {
   if (!hasFiles(e)) return;
   e.preventDefault();
   dragDepth = 0;
   $("#drop-overlay").hidden = true;
-  uploadFiles(e.dataTransfer.files);
+  const { folders, loose } = await readDropped(e.dataTransfer.items);
+  if (loose.length) await uploadFiles(loose);
+  if (folders.length) await uploadFolders(folders);
 });
 
 let searchTimer;
@@ -197,14 +302,30 @@ $("#search").addEventListener("input", (e) => {
 // ---------- Vistas ----------
 const views = {
   async home() {
+    const { folders, files } = folderContents("");
     main.innerHTML = `<div class="page">
       <h1>Bóveda</h1>
-      <p>Subí tus notas <code>.md</code> con el botón o arrastrándolas a la ventana. Enlazá notas con <code>[[Nombre]]</code>.
+      ${folders.length ? `<div class="folders">${folders.map(folderCard).join("")}</div>` : ""}
+      ${files.length ? `<h2>${folders.length ? "Notas sueltas" : "Notas"}</h2>${noteList(files)}` : ""}
+      ${notes.length ? "" : `<p class="empty">Todavía no hay notas.</p>`}
+      <p class="hint">Subí una carpeta (por ejemplo, la de una materia) con <strong>Subir carpeta</strong> o arrastrándola a la ventana:
+      vas a poder elegir con qué nombre se guarda. También podés subir notas <code>.md</code> e imágenes sueltas.
       Cualquiera puede <a href="#/new">proponer un artículo</a> o una edición; los cambios se revisan en
-      <a href="#/proposals">Cambios pendientes</a>. Claude revisa cada artículo y escribe un resumen al principio.</p>
-      <h2>Notas</h2>
-      ${notes.length ? `<ul class="list">${notes.map((n) => `<li><a href="${noteHref(n.slug)}">${esc(n.title)}</a><span class="sub">${esc(n.slug)}</span></li>`).join("")}</ul>`
-        : `<p class="empty">Todavía no hay notas.</p>`}
+      <a href="#/proposals">Cambios pendientes</a>.</p>
+    </div>`;
+  },
+
+  async folder([path]) {
+    const { folders, files } = folderContents(path);
+    if (!folders.length && !files.length) {
+      main.innerHTML = `<div class="page"><h1>${esc(path)}</h1><p class="empty">Esta carpeta está vacía o no existe.</p></div>`;
+      return;
+    }
+    main.innerHTML = `<div class="page">
+      ${breadcrumbs(path.split("/").slice(0, -1))}
+      <h1>${esc(path.split("/").pop())}</h1>
+      ${folders.length ? `<div class="folders">${folders.map(folderCard).join("")}</div>` : ""}
+      ${files.length ? noteList(files) : ""}
     </div>`;
   },
 
@@ -228,9 +349,9 @@ const views = {
     }
     currentLinks = note.links;
     currentEmbeds = note.embeds ?? {};
-    const folder = note.slug.includes("/") ? note.slug.split("/").slice(0, -1).join(" / ") : "";
+
     main.innerHTML = `<article class="page">
-      ${folder ? `<div class="breadcrumbs">${esc(folder)}</div>` : ""}
+      ${breadcrumbs(note.slug.split("/").slice(0, -1))}
       <div class="toolbar">
         <a class="button" href="#/edit/${enc(note.slug)}">Proponer edición</a>
         <a class="button ghost" href="#/history/${enc(note.slug)}">Historial</a>
@@ -328,6 +449,35 @@ const views = {
       ${diffHtml(rev.diff)}</div>`;
   },
 };
+
+// Subcarpetas y notas directas de una carpeta ("" es la raíz), a partir de la lista de notas.
+function folderContents(path) {
+  const prefix = path ? `${path}/` : "";
+  const sub = new Map();
+  const files = [];
+  for (const n of notes) {
+    if (!n.slug.startsWith(prefix)) continue;
+    const rest = n.slug.slice(prefix.length).split("/");
+    if (rest.length === 1) files.push(n);
+    else sub.set(rest[0], (sub.get(rest[0]) ?? 0) + 1);
+  }
+  const folders = [...sub].map(([name, count]) => ({ path: prefix + name, name, count }))
+    .sort((a, b) => a.name.localeCompare(b.name, "es"));
+  return { folders, files };
+}
+
+const folderCard = (f) => `<a class="folder-card" href="${folderHref(f.path)}">
+  <span class="folder-name">${esc(f.name)}</span><span class="sub">${f.count} nota${f.count === 1 ? "" : "s"}</span></a>`;
+
+const noteList = (list) => `<ul class="list">${list.map((n) =>
+  `<li><a href="${noteHref(n.slug)}">${esc(n.title)}</a><span class="sub">${esc(n.slug.split("/").pop())}</span></li>`).join("")}</ul>`;
+
+// Migas de pan con enlace a cada carpeta: Bóveda / Sistemas Operativos / Unidad 2
+function breadcrumbs(parts) {
+  if (!parts.length) return "";
+  const links = parts.map((name, i) => `<a href="${folderHref(parts.slice(0, i + 1).join("/"))}">${esc(name)}</a>`);
+  return `<div class="breadcrumbs"><a href="#/">Bóveda</a> / ${links.join(" / ")}</div>`;
+}
 
 const statusLabel = (s) => ({ open: "abierta", merged: "fusionada", rejected: "rechazada", conflict: "conflicto" })[s] ?? s;
 

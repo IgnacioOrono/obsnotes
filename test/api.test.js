@@ -160,3 +160,26 @@ test("/files no sirve notas, archivos ocultos ni rutas fuera del vault", async (
     assert.ok([400, 404].includes(res.status), `${url} -> ${res.status}`);
   }
 });
+
+test("subir una carpeta conserva la estructura con el nombre elegido", async (t) => {
+  const { req, base } = await startApp(t);
+  const form = new FormData();
+  const files = [["Clase 1.md", "# Clase 1\n![[diagrama.png]]"], ["Pipes.md", "# Pipes"], ["diagrama.png", new Uint8Array([1, 2])]];
+  for (const [name, content] of files) form.append("files", new Blob([content]), name);
+  form.append("paths", JSON.stringify(["Sistemas Operativos/Clase 1.md", "Sistemas Operativos/Unidad 2/Pipes.md", "Sistemas Operativos/adjuntos/diagrama.png"]));
+  const up = await req("POST", "/api/upload", form);
+  assert.equal(up.status, 201);
+  assert.deepEqual(up.body.saved.map((s) => s.slug ?? s.path), [
+    "Sistemas Operativos/Clase 1", "Sistemas Operativos/Unidad 2/Pipes", "Sistemas Operativos/adjuntos/diagrama.png",
+  ]);
+  const notes = await req("GET", "/api/notes");
+  assert.deepEqual(notes.body.map((n) => n.slug), ["Sistemas Operativos/Clase 1", "Sistemas Operativos/Unidad 2/Pipes"]);
+  const note = await req("GET", "/api/note?slug=Sistemas Operativos/Clase 1");
+  assert.equal(note.body.embeds["diagrama.png"], "Sistemas Operativos/adjuntos/diagrama.png");
+  assert.equal((await fetch(`${base}/files/Sistemas%20Operativos/adjuntos/diagrama.png`)).status, 200);
+
+  const bad = new FormData();
+  bad.append("files", new Blob(["x"]), "x.md");
+  bad.append("paths", JSON.stringify(["../fuera.md"]));
+  assert.equal((await req("POST", "/api/upload", bad)).status, 400);
+});

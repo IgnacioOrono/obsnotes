@@ -39,7 +39,7 @@ Un solo proceso Express (`server/app.js`, que exporta `createApp`; `server/index
 - `approve` vuelve a comparar hashes: si el artículo cambió mientras tanto, la propuesta pasa a `conflict` y no se fusiona. No hay merge de tres vías.
 - Al fusionar se escribe la nota, se guarda la revisión y se vuelve a generar el resumen.
 - Toda operación que lee, modifica y guarda una propuesta (`update`, `approve`, `reject`) pasa por `locked(id, …)` y se ejecuta en fila, y `save` escribe de forma atómica (temporal + `rename`). Si no, la revisión de IA que termina tarde puede pisar un rechazo, o una lectura puede ver un JSON a medias. Usá el mismo patrón si agregás operaciones.
-- Las subidas directas (`POST /api/upload`) no pasan por propuestas: escriben la nota y guardan una revisión.
+- Las subidas directas (`POST /api/upload`) no pasan por propuestas: escriben la nota y guardan una revisión. Para subir carpetas, el campo `paths` (JSON, en el mismo orden que los archivos) trae la ruta relativa de cada uno. El frontend sube en tandas de 40 y, antes de subir, pide el nombre con el que se guarda la carpeta (por defecto, el suyo). Ignora `.obsidian`, y de otras carpetas ocultas como `.trash` solo rescata las imágenes, que van a `<carpeta>/adjuntos/`.
 
 **IA** (`server/ai.js`) es el único módulo que habla con Claude:
 - Expone `reviewArticle` (resumen + calidad + observaciones) y `reviewProposal` (veredicto approve/request_changes + notas).
@@ -49,8 +49,9 @@ Un solo proceso Express (`server/app.js`, que exporta `createApp`; `server/index
 - Las llamadas corren en segundo plano (`queueSummary` / `queueProposalReview` en `app.js`): la API responde enseguida y el frontend consulta cada 2 s mientras el estado sea `pending`.
 
 **Frontend** (`public/app.js`):
-- Es una SPA con router por hash (`#/note/<slug>`, `#/edit/<slug>`, `#/new`, `#/proposals`, `#/proposal/<id>`, `#/history/<slug>`, `#/revision/<slug>/<id>`).
+- Es una SPA con router por hash (`#/folder/<ruta>`, `#/note/<slug>`, `#/edit/<slug>`, `#/new`, `#/proposals`, `#/proposal/<id>`, `#/history/<slug>`, `#/revision/<slug>/<id>`).
 - La sintaxis de Obsidian son extensiones de `marked`, así que no se procesa dentro del código: `[[wikilinks]]`, `![[imagen.png|ancho]]`, `==resaltado==` y callouts `> [!tipo]` (plegables con `-`/`+`). Las imágenes se resuelven con el mapa `embeds` que devuelve `GET /api/note`, y las que faltan se muestran como aviso. `extractLinks` ignora las imágenes, así que no aparecen como artículos inexistentes. Los wikilinks se resuelven con el mapa `links` que devuelve el servidor: `resolveLink` hace coincidir la ruta exacta y después el nombre de archivo sin distinguir mayúsculas, como Obsidian. Los enlaces inexistentes se muestran en rojo y llevan a proponer el artículo.
+- Las carpetas no se guardan aparte: salen de los slugs. La portada muestra las carpetas de primer nivel como tarjetas (cada materia, por ejemplo) y `#/folder/<ruta>` muestra sus subcarpetas y notas (`folderContents`).
 - Todo HTML generado desde markdown pasa por `DOMPurify`, y el texto interpolado, por `esc()`.
 
 ## Tests
