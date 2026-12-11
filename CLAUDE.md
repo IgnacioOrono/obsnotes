@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Qué es
 
-Proyecto de práctica con agentes de IA: una wiki estilo Obsidian. El dueño sube notas `.md`, cualquiera propone ediciones al estilo Wikipedia (propuesta → revisión → aprobar/rechazar) y Claude revisa cada artículo y genera un resumen que se muestra al principio. La interfaz está en español. El estilo visual toma como referencia Claude Docs (fondo cálido, títulos serif, columna estrecha), sin logos ni marca de Anthropic.
+Proyecto de práctica con agentes de IA: una wiki estilo Obsidian. El dueño sube notas `.md`, cualquiera propone ediciones al estilo Wikipedia (propuesta → revisión → aprobar/rechazar) y Claude revisa cada artículo y genera un resumen que se muestra al principio. La interfaz está en español. El estilo visual es suave y redondeado, con el violeta de Obsidian como acento: tipografía Nunito (variable, servida desde `node_modules` en `/vendor/nunito`), esquinas redondeadas, pocas líneas divisorias y columna estrecha. Los colores son variables CSS en `:root` de `public/styles.css`, con `light-dark()` para el modo oscuro.
 
 ## Comandos
 
@@ -25,7 +25,7 @@ No hay paso de build, ni bundler, ni linter configurado: el frontend es JS vanil
 
 ## Arquitectura
 
-Un solo proceso Express (`server/app.js`, que exporta `createApp`; `server/index.js` solo hace `listen`) sirve la API JSON en `/api/*` y los estáticos de `public/`. `marked` y `dompurify` se sirven desde `node_modules` en `/vendor/*`.
+Un solo proceso Express (`server/app.js`, que exporta `createApp`; `server/index.js` solo hace `listen`) sirve la API JSON en `/api/*` y los estáticos de `public/`. `marked`, `dompurify` y la fuente Nunito se sirven desde `node_modules` en `/vendor/*`, sin CDN.
 
 **Todo se guarda en archivos, sin base de datos** (`vault/` y `data/` están en `.gitignore`):
 - `vault/**/*.md`: los artículos, en markdown plano compatible con Obsidian. El *slug* es la ruta relativa sin `.md` (`Carpeta/Nota`). `normalizeSlug` en `server/vault.js` es el único punto que convierte texto del usuario en ruta de nota, y `normalizeAttachmentPath` hace lo mismo para imágenes (comparten `safeParts`): usalos siempre y no armes rutas a mano.
