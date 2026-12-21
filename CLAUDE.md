@@ -73,6 +73,7 @@ Todo está en `vault/` (en `.gitignore`). `data/` es de versiones anteriores y y
   - La simulación es O(n²) por paso (~2 ms con 300 notas) y se detiene sola.
   - En el canvas los colores se leen de las variables CSS a través de un elemento sonda, porque `light-dark()` no se resuelve con `getPropertyValue`.
 - **Búsqueda**: busca mientras se escribe (pausa de 200 ms), Enter al instante, Escape limpia. Solo la primera búsqueda agrega una entrada al historial; las siguientes la reemplazan. `route()` no le saca el foco al campo de búsqueda (antes lo hacía y se perdía lo que se seguía escribiendo). Los resultados resaltan con `<mark>` las posiciones que manda el servidor (`highlight()`).
+- **Árbol de la barra lateral** (`buildTree`, `markCurrent`): las carpetas arrancan cerradas y se abre solo la que se toca. Las que abre el lector se recuerdan en `localStorage` (`carpetas-abiertas`, vía el evento `toggle` escuchado en captura). Al abrir una nota o una carpeta se despliega el camino hasta ella con `data-auto`, que no se guarda.
 - **Portada y carpetas**: las carpetas de primer nivel se muestran como tarjetas; `folderContents(ruta)` calcula subcarpetas y notas a partir de la lista `notes`.
 - **Conexiones**: `connBadge(n)` muestra el número de conexiones como una pastilla al lado de cada nota en el árbol, las listas y los resultados de búsqueda; las que tienen 0 se ven tenues (notas aisladas).
 

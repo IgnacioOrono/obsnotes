@@ -119,6 +119,15 @@ function renderMarkdown(md, { inline = false } = {}) {
 }
 
 // ---------- Barra lateral ----------
+// Árbol de carpetas. Todas arrancan cerradas: se abre solo la que se toca, y se recuerda cuáles
+// abrió el lector (localStorage). Al abrir una nota o una carpeta se despliega el camino hasta
+// ella, sin recordarlo, para no ir dejando abierto todo lo que se visitó.
+const OPEN_KEY = "carpetas-abiertas";
+let openFolders = new Set();
+try {
+  openFolders = new Set(JSON.parse(localStorage.getItem(OPEN_KEY) || "[]"));
+} catch { /* se empieza con todo cerrado */ }
+
 function buildTree(list) {
   const root = { dirs: {}, files: [] };
   for (const n of list) {
@@ -127,27 +136,59 @@ function buildTree(list) {
     for (const dir of parts.slice(0, -1)) node = node.dirs[dir] ??= { dirs: {}, files: [] };
     node.files.push(n);
   }
-  const render = (node) =>
-    `<ul>${Object.entries(node.dirs).map(([name, d]) =>
-      `<li><details open><summary>${esc(name)}</summary>${render(d)}</details></li>`).join("")}` +
+  const render = (node, prefix) =>
+    `<ul>${Object.entries(node.dirs).map(([name, d]) => {
+      const path = prefix + name;
+      return `<li><details data-path="${esc(path)}"${openFolders.has(path) ? " open" : ""}><summary>${esc(name)}</summary>${render(d, `${path}/`)}</details></li>`;
+    }).join("")}` +
     node.files.map((n) => `<li><a href="${noteHref(n.slug)}" data-slug="${esc(n.slug)}"><span class="name">${esc(n.slug.split("/").pop())}</span>${connBadge(n.connections)}</a></li>`).join("") +
     `</ul>`;
-  return render(root);
+  return render(root, "");
 }
+
+// "toggle" no burbujea: se escucha en captura. Las aperturas automáticas llevan data-auto y no
+// se guardan.
+$("#tree").addEventListener("toggle", (e) => {
+  const d = e.target;
+  if (!(d instanceof HTMLDetailsElement)) return;
+  if (d.dataset.auto) {
+    delete d.dataset.auto;
+    return;
+  }
+  if (d.open) openFolders.add(d.dataset.path);
+  else openFolders.delete(d.dataset.path);
+  localStorage.setItem(OPEN_KEY, JSON.stringify([...openFolders]));
+}, true);
 
 async function refreshSidebar() {
   notes = await api("/api/notes");
   brain.setData(brainData(), null, { animate: false }); // quita notas borradas
+  const known = new Set(notes.flatMap((n) => n.slug.split("/").slice(0, -1).map((_, i, a) => a.slice(0, i + 1).join("/"))));
+  openFolders = new Set([...openFolders].filter((p) => known.has(p))); // carpetas que ya no existen
   $("#tree").innerHTML = notes.length ? buildTree(notes) : `<p class="empty">Todavía no hay notas.</p>`;
   markCurrent();
 }
 
+// Marca la nota actual y despliega las carpetas que la contienen (o la carpeta abierta).
 function markCurrent() {
-  const [, kind, slug] = location.hash.split("/");
+  const [, kind, raw] = location.hash.split("/");
+  const target = decodeURIComponent(raw ?? "");
+  let current = null;
   document.querySelectorAll("#tree a").forEach((a) => {
-    if (kind === "note" && a.dataset.slug === decodeURIComponent(slug ?? "")) a.setAttribute("aria-current", "page");
+    const on = kind === "note" && a.dataset.slug === target;
+    if (on) current = a;
+    if (on) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
   });
+  const path = kind === "note" ? target.split("/").slice(0, -1) : kind === "folder" ? target.split("/") : [];
+  for (let i = 1; i <= path.length; i++) {
+    const d = document.querySelector(`#tree details[data-path="${CSS.escape(path.slice(0, i).join("/"))}"]`);
+    if (d && !d.open) {
+      d.dataset.auto = "1";
+      d.open = true;
+    }
+  }
+  current?.scrollIntoView({ block: "nearest" });
 }
 
 // ---------- Brain ----------
