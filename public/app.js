@@ -8,7 +8,6 @@ const $ = (sel) => document.querySelector(sel);
 const main = $("#main");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const enc = encodeURIComponent;
-const fmtDate = (iso) => (iso ? new Date(iso).toLocaleString("es", { dateStyle: "medium", timeStyle: "short" }) : "");
 const noteHref = (slug) => `#/note/${enc(slug)}`;
 const folderHref = (path) => `#/folder/${enc(path)}`;
 
@@ -17,7 +16,6 @@ let currentLinks = {}; // destino de [[enlace]] -> slug resuelto (o null)
 let currentEmbeds = {}; // destino de ![[imagen.png]] -> ruta del adjunto en el vault (o null)
 const IMAGE_RE = /\.(png|jpe?g|gif|webp|avif|bmp)$/i;
 const fileHref = (rel) => `/files/${rel.split("/").map(enc).join("/")}`;
-let pollTimer = null;
 
 async function api(url, opts = {}) {
   const res = await fetch(url, {
@@ -43,7 +41,7 @@ const wikilinkHtml = (target, alias) => {
   const label = esc(alias || target);
   return slug
     ? `<a class="wikilink" href="${noteHref(slug)}">${label}</a>`
-    : `<a class="wikilink missing" href="#/new?slug=${enc(target)}" title="No existe: crear artículo">${label}</a>`;
+    : `<span class="wikilink missing" title="Esta nota no existe">${label}</span>`;
 };
 
 // Fórmulas: KaTeX genera MathML con <semantics>/<annotation>, que DOMPurify elimina. Por eso la
@@ -124,8 +122,6 @@ function renderMarkdown(md, { inline = false } = {}) {
   const html = DOMPurify.sanitize(inline ? marked.parseInline(md) : marked.parse(md));
   return html.replace(/<span data-math="(\d+)"><\/span>/g, (_, i) => mathOut[i] ?? "");
 }
-// Texto de la IA (revisión de propuestas): puede traer fórmulas en $…$ y algo de markdown.
-const aiText = (s) => renderMarkdown(String(s ?? ""), { inline: true });
 
 // ---------- Barra lateral ----------
 function buildTree(list) {
@@ -148,10 +144,6 @@ async function refreshSidebar() {
   notes = await api("/api/notes");
   brain.setData(brainData(), null, { animate: false }); // quita notas borradas
   $("#tree").innerHTML = notes.length ? buildTree(notes) : `<p class="empty">Todavía no hay notas.</p>`;
-  const open = await api("/api/proposals?status=open");
-  const badge = $("#pending-count");
-  badge.hidden = !open.length;
-  badge.textContent = open.length;
   markCurrent();
 }
 
@@ -387,9 +379,7 @@ const views = {
       ${files.length ? `<h2>${folders.length ? "Notas sueltas" : "Notas"}</h2>${noteList(files)}` : ""}
       ${notes.length ? "" : `<p class="empty">Todavía no hay notas.</p>`}
       <p class="hint">Subí una carpeta (por ejemplo, la de una materia) con <strong>Subir carpeta</strong> o arrastrándola a la ventana:
-      vas a poder elegir con qué nombre se guarda. También podés subir notas <code>.md</code> e imágenes sueltas.
-      Cualquiera puede <a href="#/new">proponer un artículo</a> o una edición; los cambios se revisan en
-      <a href="#/proposals">Cambios pendientes</a>.</p>
+      vas a poder elegir con qué nombre se guarda. También podés subir notas <code>.md</code> e imágenes sueltas.</p>
     </div>`;
   },
 
@@ -421,8 +411,7 @@ const views = {
       note = await api(`/api/note?slug=${enc(slug)}`);
     } catch (e) {
       if (e.status !== 404) throw e;
-      main.innerHTML = `<div class="page"><h1>${esc(slug)}</h1><p>Este artículo no existe.
-        <a href="#/new?slug=${enc(slug)}">Proponer su creación</a>.</p></div>`;
+      main.innerHTML = `<div class="page"><h1>${esc(slug)}</h1><p class="empty">Esta nota no existe.</p></div>`;
       setFocus(null);
       return;
     }
@@ -432,100 +421,12 @@ const views = {
 
     main.innerHTML = `<article class="page">
       ${breadcrumbs(note.slug.split("/").slice(0, -1))}
-      <div class="toolbar">
-        <a class="button" href="#/edit/${enc(note.slug)}">Proponer edición</a>
-        <a class="button ghost" href="#/history/${enc(note.slug)}">Historial</a>
-        ${note.openProposals ? `<a class="notice" href="#/proposals?slug=${enc(note.slug)}">${note.openProposals} propuesta(s) abierta(s)</a>` : ""}
-      </div>
       <div class="prose">${renderMarkdown(note.content)}</div>
       ${note.backlinks.length ? `<section class="backlinks"><h2>Enlazado desde</h2><ul>${note.backlinks.map((b) =>
         `<li><a href="${noteHref(b.slug)}">${esc(b.title)}</a></li>`).join("")}</ul></section>` : ""}
     </article>`;
   },
 
-  async edit([slug]) {
-    const note = await api(`/api/note?slug=${enc(slug)}`);
-    editor({ slug: note.slug, content: note.content, baseHash: note.hash, isNew: false });
-  },
-
-  async new(_, params) {
-    editor({ slug: params.get("slug") || "", content: "", baseHash: null, isNew: true });
-  },
-
-  async proposals(_, params) {
-    const status = params.get("status") ?? "open";
-    const slug = params.get("slug") || "";
-    const list = await api(`/api/proposals?${new URLSearchParams({ ...(status && { status }), ...(slug && { slug }) })}`);
-    const tab = (s, label) => `<a href="#/proposals?status=${s}${slug ? `&slug=${enc(slug)}` : ""}" ${s === status ? 'aria-current="page"' : ""}>${label}</a>`;
-    main.innerHTML = `<div class="page"><h1>Cambios pendientes${slug ? `: ${esc(slug)}` : ""}</h1>
-      <nav class="tabs">${tab("open", "Abiertas")}${tab("merged", "Fusionadas")}${tab("rejected", "Rechazadas")}${tab("conflict", "Con conflicto")}${tab("", "Todas")}</nav>
-      ${list.length ? `<ul class="list">${list.map((p) => `<li><div>
-          <a href="#/proposal/${enc(p.id)}">${esc(p.message || "(sin descripción)")}</a>
-          <div class="sub">${p.isNew ? "Nuevo artículo" : "Edición"} · ${esc(p.slug)} · ${esc(p.author)} · ${fmtDate(p.createdAt)}</div>
-        </div><span class="status ${p.status}">${statusLabel(p.status)}</span></li>`).join("")}</ul>`
-        : `<p class="empty">No hay propuestas en esta lista.</p>`}</div>`;
-  },
-
-  async proposal([id]) {
-    const p = await api(`/api/proposals/${enc(id)}`);
-    main.innerHTML = `<div class="page">
-      <div class="breadcrumbs"><a href="#/proposals">Cambios pendientes</a></div>
-      <h1>${esc(p.message || "(sin descripción)")}</h1>
-      <p class="sub">${p.isNew ? "Crear" : "Editar"} <a href="${noteHref(p.slug)}">${esc(p.slug)}</a> · propuesto por ${esc(p.author)} · ${fmtDate(p.createdAt)}
-        · <span class="status ${p.status}">${statusLabel(p.status)}</span></p>
-      ${p.stale ? `<p class="notice">⚠ El artículo cambió desde que se hizo esta propuesta: al aprobarla se marcará como conflicto.</p>` : ""}
-      ${p.status !== "open" && p.reviewer ? `<p class="sub">Resuelta por ${esc(p.reviewer)} · ${fmtDate(p.resolvedAt)}${p.reason ? ` — ${esc(p.reason)}` : ""}</p>` : ""}
-      <section class="ai-review" id="ai-review">${aiReviewHtml(p.aiReview)}</section>
-      ${p.status === "open" ? `<div class="toolbar">
-        <input type="text" id="reviewer" placeholder="Tu nombre (revisor)" style="max-width:220px">
-        <button id="approve">Aprobar y fusionar</button>
-        <button class="ghost" id="reject">Rechazar</button></div>` : ""}
-      <h2>Cambios</h2>
-      ${diffHtml(p.diff)}
-    </div>`;
-    if (p.status === "open") {
-      const act = async (action, body) => {
-        try {
-          await api(`/api/proposals/${enc(id)}/${action}`, { method: "POST", body });
-          toast(action === "approve" ? "Propuesta fusionada" : "Propuesta rechazada");
-        } catch (e) {
-          toast(e.message);
-        }
-        await refreshSidebar();
-        route();
-      };
-      $("#approve").onclick = () => act("approve", { reviewer: $("#reviewer").value });
-      $("#reject").onclick = () => {
-        const reason = prompt("Motivo del rechazo (opcional):");
-        if (reason !== null) act("reject", { reviewer: $("#reviewer").value, reason });
-      };
-    }
-    if (p.aiReview?.status === "pending") poll(async () => {
-      const fresh = await api(`/api/proposals/${enc(id)}`);
-      $("#ai-review").innerHTML = aiReviewHtml(fresh.aiReview);
-      return fresh.aiReview.status !== "pending";
-    });
-  },
-
-  async history([slug]) {
-    const revs = await api(`/api/history?slug=${enc(slug)}`);
-    main.innerHTML = `<div class="page">
-      <div class="breadcrumbs"><a href="${noteHref(slug)}">${esc(slug)}</a></div>
-      <h1>Historial</h1>
-      ${revs.length ? `<ul class="list">${revs.map((r, i) => `<li><div>
-        <a href="#/revision/${enc(slug)}/${enc(r.id)}">${fmtDate(r.savedAt)}</a>${i === 0 ? " <span class=\"sub\">(actual)</span>" : ""}
-        <div class="sub">${esc(r.author)} — ${esc(r.message)}</div></div></li>`).join("")}</ul>`
-        : `<p class="empty">Sin revisiones guardadas.</p>`}</div>`;
-  },
-
-  async revision([slug, id]) {
-    const rev = await api(`/api/history/revision?slug=${enc(slug)}&id=${enc(id)}`);
-    main.innerHTML = `<div class="page">
-      <div class="breadcrumbs"><a href="#/history/${enc(slug)}">Historial de ${esc(slug)}</a></div>
-      <h1>Revisión del ${fmtDate(rev.savedAt)}</h1>
-      <p class="sub">${esc(rev.author)} — ${esc(rev.message)}. Diferencias entre esta revisión y la versión actual:</p>
-      ${diffHtml(rev.diff)}</div>`;
-  },
 };
 
 // Subcarpetas y notas directas de una carpeta ("" es la raíz), a partir de la lista de notas.
@@ -557,74 +458,8 @@ function breadcrumbs(parts) {
   return `<div class="breadcrumbs"><a href="#/">Bóveda</a> / ${links.join(" / ")}</div>`;
 }
 
-const statusLabel = (s) => ({ open: "abierta", merged: "fusionada", rejected: "rechazada", conflict: "conflicto" })[s] ?? s;
-
-function aiReviewHtml(r) {
-  if (!r || r.status === "pending") return `<strong>Revisión de IA:</strong> <em>analizando la propuesta…</em>`;
-  if (r.status === "error") return `<strong>Revisión de IA no disponible:</strong> ${esc(r.error)}`;
-  const verdict = r.verdict === "approve" ? "✅ Recomienda aprobar" : "✋ Recomienda pedir cambios";
-  return `<strong>Revisión de IA — ${verdict}</strong><p>${aiText(r.summary_of_change)}</p>
-    ${r.notes?.length ? `<ul>${r.notes.map((n) => `<li>${aiText(n)}</li>`).join("")}</ul>` : ""}`;
-}
-
-function diffHtml(parts) {
-  if (!parts?.some((p) => p.type !== "same")) return `<p class="empty">Sin diferencias.</p>`;
-  const lines = [];
-  for (const part of parts) {
-    const ls = part.value.replace(/\n$/, "").split("\n");
-    if (part.type === "same" && ls.length > 6) {
-      lines.push(...ls.slice(0, 3).map((l) => ["same", l]), ["fold", `… ${ls.length - 6} líneas sin cambios …`], ...ls.slice(-3).map((l) => ["same", l]));
-    } else lines.push(...ls.map((l) => [part.type, l]));
-  }
-  return `<div class="diff">${lines.map(([t, l]) => `<div class="${t}">${esc(l) || " "}</div>`).join("")}</div>`;
-}
-
-// Consulta cada 2 s mientras la vista siga siendo la misma (máx. ~2 min).
-function poll(check, tries = 60) {
-  clearTimeout(pollTimer);
-  const hash = location.hash;
-  pollTimer = setTimeout(async () => {
-    if (location.hash !== hash) return;
-    try {
-      if (!(await check()) && tries > 1) poll(check, tries - 1);
-    } catch { /* se reintenta en la próxima visita */ }
-  }, 2000);
-}
-
-function editor({ slug, content, baseHash, isNew }) {
-  main.innerHTML = `<div class="page">
-    <h1>${isNew ? "Proponer artículo nuevo" : `Proponer edición: ${esc(slug)}`}</h1>
-    <p class="sub">Tu cambio quedará como propuesta hasta que alguien lo revise y lo apruebe.</p>
-    <form class="editor">
-      ${isNew ? `<label>Ruta del artículo (p. ej. <code>Carpeta/Mi nota</code>)<input type="text" name="slug" required value="${esc(slug)}"></label>` : ""}
-      <label>Contenido (markdown)<textarea name="content" required spellcheck="true">${esc(content)}</textarea></label>
-      <div class="row">
-        <label>Tu nombre<input type="text" name="author" autocomplete="name" value="${esc(localStorage.getItem("author") || "")}"></label>
-        <label>Descripción del cambio<input type="text" name="message" required placeholder="Qué cambiaste y por qué"></label>
-      </div>
-      <div class="toolbar"><button type="submit">Enviar propuesta</button>
-        <a class="button ghost" href="${isNew ? "#/" : noteHref(slug)}">Cancelar</a></div>
-    </form></div>`;
-  main.querySelector("form").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const f = new FormData(e.target);
-    localStorage.setItem("author", f.get("author") || "");
-    try {
-      const p = await api("/api/proposals", {
-        method: "POST",
-        body: { slug: isNew ? f.get("slug") : slug, content: f.get("content"), author: f.get("author"), message: f.get("message"), baseHash },
-      });
-      await refreshSidebar();
-      location.hash = `#/proposal/${enc(p.id)}`;
-    } catch (err) {
-      toast(err.message);
-    }
-  });
-}
-
 // ---------- Router ----------
 async function route() {
-  clearTimeout(pollTimer);
   const [path, query] = location.hash.slice(2).split("?");
   const [kind, ...rest] = path.split("/");
   const view = views[kind || "home"] ?? views.home;

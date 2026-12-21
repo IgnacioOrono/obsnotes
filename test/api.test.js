@@ -1,32 +1,27 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { startApp, fakeAI } from "./helpers.js";
+import { startApp } from "./helpers.js";
 
-test("subir .md crea la nota y guarda historial, sin llamar a la IA", async (t) => {
-  const { req, upload, idle, ai } = await startApp(t);
+test("subir .md crea la nota y resuelve enlaces y backlinks", async (t) => {
+  const { req, upload } = await startApp(t);
   const up = await upload({ "Inicio.md": "# Inicio\nVer [[Otra]] y [[Falta]]", "Otra.md": "# Otra" }, "Wiki");
   assert.equal(up.status, 201);
   assert.deepEqual(up.body.saved.map((s) => s.slug), ["Wiki/Inicio", "Wiki/Otra"]);
-  await idle();
-  assert.equal(ai.calls.length, 0);
 
   const note = await req("GET", "/api/note?slug=Wiki/Inicio");
-  assert.equal(note.body.meta, undefined);
+  assert.equal(note.body.title, "Inicio");
   assert.deepEqual(note.body.links, { Otra: "Wiki/Otra", Falta: null });
 
   const otra = await req("GET", "/api/note?slug=Wiki/Otra");
   assert.deepEqual(otra.body.backlinks.map((b) => b.slug), ["Wiki/Inicio"]);
-
-  const hist = await req("GET", "/api/history?slug=Wiki/Inicio");
-  assert.equal(hist.body.length, 1);
+  assert.equal((await req("GET", "/api/note?slug=Wiki/Nada")).status, 404);
 });
 
-test("subir el mismo contenido no guarda otra revisión", async (t) => {
-  const { req, upload } = await startApp(t);
+test("subir el mismo contenido no reescribe la nota", async (t) => {
+  const { upload } = await startApp(t);
   await upload({ "A.md": "# A" });
-  const again = await upload({ "A.md": "# A" });
-  assert.equal(again.body.saved[0].unchanged, true);
-  assert.equal((await req("GET", "/api/history?slug=A")).body.length, 1);
+  assert.equal((await upload({ "A.md": "# A" })).body.saved[0].unchanged, true);
+  assert.equal((await upload({ "A.md": "# A v2" })).body.saved[0].replaced, true);
 });
 
 test("rechaza archivos que no son .md y rutas peligrosas", async (t) => {
@@ -35,76 +30,10 @@ test("rechaza archivos que no son .md y rutas peligrosas", async (t) => {
   assert.equal((await req("GET", "/api/note?slug=../../etc/passwd")).status, 400);
 });
 
-test("propuesta de edición: crear, revisión IA y aprobar", async (t) => {
-  const { req, upload, idle } = await startApp(t);
-  await upload({ "Nota.md": "# Nota\nviejo" });
-  await idle();
-  const { body: note } = await req("GET", "/api/note?slug=Nota");
-
-  const created = await req("POST", "/api/proposals", {
-    slug: "Nota", content: "# Nota\nnuevo", author: "Ana", message: "actualizo", baseHash: note.hash,
-  });
-  assert.equal(created.status, 201);
-  await idle();
-
-  const detail = await req("GET", `/api/proposals/${created.body.id}`);
-  assert.equal(detail.body.aiReview.status, "ready");
-  assert.equal(detail.body.aiReview.verdict, "approve");
-  assert.ok(detail.body.diff.some((d) => d.type === "add" && d.value.includes("nuevo")));
-  assert.ok(detail.body.diff.some((d) => d.type === "del" && d.value.includes("viejo")));
-
-  const ok = await req("POST", `/api/proposals/${created.body.id}/approve`, { reviewer: "Beto" });
-  assert.equal(ok.body.status, "merged");
-  await idle();
-
-  const after = await req("GET", "/api/note?slug=Nota");
-  assert.equal(after.body.content, "# Nota\nnuevo");
-  const hist = await req("GET", "/api/history?slug=Nota");
-  assert.deepEqual(hist.body.map((r) => r.author), ["Ana", "subida"]);
-});
-
-test("aprobar con el artículo cambiado marca conflicto y no fusiona", async (t) => {
-  const { req, upload, idle } = await startApp(t);
-  await upload({ "Nota.md": "v1" });
-  const { body: note } = await req("GET", "/api/note?slug=Nota");
-  const p = await req("POST", "/api/proposals", { slug: "Nota", content: "v2", message: "x", baseHash: note.hash });
-  await upload({ "Nota.md": "v1 editado por el dueño" });
-  await idle();
-
-  const detail = await req("GET", `/api/proposals/${p.body.id}`);
-  assert.equal(detail.body.stale, true);
-  const res = await req("POST", `/api/proposals/${p.body.id}/approve`, {});
-  assert.equal(res.status, 409);
-  assert.equal((await req("GET", `/api/proposals/${p.body.id}`)).body.status, "conflict");
-  assert.equal((await req("GET", "/api/note?slug=Nota")).body.content, "v1 editado por el dueño");
-});
-
-test("crear propuesta con baseHash viejo devuelve 409", async (t) => {
-  const { req, upload } = await startApp(t);
-  await upload({ "Nota.md": "v1" });
-  const res = await req("POST", "/api/proposals", { slug: "Nota", content: "v2", baseHash: "otrohash" });
-  assert.equal(res.status, 409);
-});
-
-test("propuesta de artículo nuevo y rechazo", async (t) => {
+test("ya no hay propuestas, historial ni edición", async (t) => {
   const { req } = await startApp(t);
-  const p = await req("POST", "/api/proposals", { slug: "Nuevo/Tema", content: "# Tema", message: "nuevo", baseHash: null });
-  assert.equal(p.body.isNew, true);
-  const r = await req("POST", `/api/proposals/${p.body.id}/reject`, { reason: "duplicado" });
-  assert.equal(r.body.status, "rejected");
-  assert.equal((await req("POST", `/api/proposals/${p.body.id}/approve`, {})).status, 409);
-  assert.equal((await req("GET", "/api/note?slug=Nuevo/Tema")).status, 404);
-  assert.equal((await req("GET", "/api/proposals?status=rejected")).body.length, 1);
-});
-
-test("si la IA falla, la propuesta se crea igual con la revisión en error", async (t) => {
-  const { req, idle } = await startApp(t, { ai: fakeAI({ fail: true }) });
-  const p = await req("POST", "/api/proposals", { slug: "A", content: "# A", message: "nuevo", baseHash: null });
-  assert.equal(p.status, 201);
-  await idle();
-  const detail = await req("GET", `/api/proposals/${p.body.id}`);
-  assert.equal(detail.body.aiReview.status, "error");
-  assert.match(detail.body.aiReview.error, /credenciales/);
+  for (const url of ["/api/proposals", "/api/history?slug=A"]) assert.equal((await req("GET", url)).status, 404, url);
+  assert.equal((await req("POST", "/api/proposals", { slug: "A", content: "x" })).status, 404);
 });
 
 test("subir imágenes: se guardan en adjuntos/, se sirven y se resuelven por nombre", async (t) => {

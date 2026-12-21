@@ -4,12 +4,10 @@ Guía para Claude Code (claude.ai/code) al trabajar en este repositorio. Está o
 
 ## Qué es
 
-Proyecto de práctica con agentes de IA: una wiki de apuntes estilo Obsidian (cada materia es una carpeta de notas).
+Proyecto de práctica con agentes de IA: un visor de los apuntes del dueño, estilo Obsidian (cada materia es una carpeta de notas). Solo muestra los apuntes: no hay edición, propuestas, historial ni IA. (Las propuestas estilo Wikipedia con revisión de Claude y el resumen de IA existieron y se quitaron; están en la historia de git.)
 
-- El dueño sube notas `.md`, imágenes o carpetas enteras de Obsidian.
-- Cualquiera propone ediciones al estilo Wikipedia: propuesta → revisión → aprobar o rechazar.
+- El dueño sube notas `.md`, imágenes o carpetas enteras de Obsidian, o las copia en `vault/`.
 - Un panel lateral, el **cerebro**, arma un grafo a medida que el lector abre notas, como la vista de grafo de Obsidian: cada nota abierta se marca como un nodo y, cuando dos notas abiertas se referencian con `[[...]]`, aparece la unión.
-- Claude revisa cada propuesta y recomienda aprobarla o pedir cambios. Es el único uso de IA. (Hubo un resumen de IA por artículo; se quitó porque por ahora no se usa, y está en la historia de git.)
 - La interfaz y los mensajes de commit están en español rioplatense ("subí", "usá").
 
 ## Comandos
@@ -19,11 +17,12 @@ npm install
 npm run dev                          # servidor con recarga en http://localhost:3000
 npm start                            # igual, sin recarga
 npm test                             # todos los tests (node:test, test/*.test.js)
-node --test test/proposals.test.js   # un solo archivo
-node --test --test-name-pattern="conflicto"   # tests que coincidan con un nombre
+node --test test/vault.test.js       # un solo archivo
+node --test --test-name-pattern="carpeta"   # tests que coincidan con un nombre
 ```
 
-- Variables de entorno: `PORT`, `VAULT_DIR` y `DATA_DIR` (otra bóveda), `ANTHROPIC_API_KEY` y `WIKI_MODEL` (por defecto `claude-opus-5-5`). Se leen al arrancar: hay que reiniciar después de cambiarlas.
+- Variables de entorno: `PORT` y `VAULT_DIR` (otra bóveda). Se leen al arrancar.
+- `npm run dev` usa `node --watch`, que a veces no se entera de los cambios: si el navegador muestra algo viejo (rutas que dan 404), reiniciá el servidor.
 - No hay build, bundler ni linter: el frontend es JS vanilla (módulos ES) servido tal cual. Una dependencia nueva para el navegador se sirve desde `node_modules` con un `app.use("/vendor/…")` en `server/app.js`, nunca desde un CDN.
 
 ## Mapa de archivos
@@ -31,61 +30,41 @@ node --test --test-name-pattern="conflicto"   # tests que coincidan con un nombr
 | Archivo | Responsabilidad |
 |---|---|
 | `server/index.js` | Solo lee las variables de entorno y hace `listen`. |
-| `server/app.js` | `createApp({ vaultDir, dataDir, ai, logger })`: todas las rutas HTTP, la subida (multer), los estáticos y `/vendor/*`. Encola la revisión de IA en segundo plano. |
-| `server/vault.js` | Notas, adjuntos e historial en disco. Funciones puras de rutas y enlaces: `normalizeSlug`, `normalizeAttachmentPath`, `extractLinks`, `extractEmbeds`, `resolveLink`, `resolveAttachment`, `titleOf`. |
-| `server/proposals.js` | Propuestas y su máquina de estados, con escritura atómica y operaciones en fila. |
-| `server/ai.js` | El único módulo que habla con Claude: `reviewProposal`. |
+| `server/app.js` | `createApp({ vaultDir, logger })`: todas las rutas HTTP, la subida (multer), los estáticos y `/vendor/*`. |
+| `server/vault.js` | Notas y adjuntos en disco. Funciones puras de rutas y enlaces: `normalizeSlug`, `normalizeAttachmentPath`, `extractLinks`, `extractEmbeds`, `resolveLink`, `resolveAttachment`, `titleOf`. |
 | `public/index.html` | Estructura fija: barra lateral, `<main>`, diálogo de carpeta y toast. |
 | `public/app.js` | SPA: router por hash, vistas, extensiones de `marked` para la sintaxis de Obsidian, subida de archivos y carpetas. |
 | `public/math.js` | Extensiones de `marked` para LaTeX. No usa el DOM, así que se testea en node. |
 | `public/graph.js` | El cerebro: `rememberNote` y `brainGraph` (qué se abrió y qué uniones hay), `createSimulation` (fuerzas), todos sin DOM y testeados, y `mountGraph` (dibujo en `<canvas>` e interacción). |
 | `public/styles.css` | Todo el estilo. Colores en variables de `:root`. |
-| `test/` | `api.test.js` (HTTP de punta a punta), `proposals.test.js`, `vault.test.js`, `math.test.js`, `graph.test.js`; `helpers.js` trae `startApp` y `fakeAI`. |
+| `test/` | `api.test.js` (HTTP de punta a punta), `vault.test.js`, `math.test.js`, `graph.test.js`; `helpers.js` trae `startApp`. |
 
 ## Datos: todo en archivos, sin base de datos
 
-`vault/` y `data/` están en `.gitignore`.
+Todo está en `vault/` (en `.gitignore`). `data/` es de versiones anteriores y ya no se lee.
 
 - `vault/**/*.md`: los artículos, markdown plano compatible con Obsidian. El **slug** es la ruta relativa sin `.md` (`Carpeta/Nota`). Las carpetas no se guardan aparte: salen de los slugs.
-- `vault/**/*.{png,jpg,gif,webp,avif,bmp}`: imágenes adjuntas, sin historial. SVG queda afuera a propósito porque puede llevar scripts.
-- `data/proposals/<id>.json`: una propuesta. Guarda `baseHash` y `baseContent` (la versión sobre la que se editó) y `aiReview`.
-- `data/history/<slug>/<id>.json`: una revisión (contenido completo, autor, mensaje, fecha).
+- `vault/**/*.{png,jpg,gif,webp,avif,bmp}`: imágenes adjuntas. SVG queda afuera a propósito porque puede llevar scripts.
 
 ## API
 
 | Ruta | Qué hace |
 |---|---|
 | `GET /api/notes` | `[{ slug, title }]` de todas las notas. |
-| `GET /api/note?slug=` | La nota con `hash`, `links` (destino → slug o `null`), `embeds` (imagen → ruta o `null`), `backlinks` y `openProposals`. |
+| `GET /api/note?slug=` | La nota (`slug`, `title`, `content`) con `links` (destino → slug o `null`), `embeds` (imagen → ruta o `null`) y `backlinks`. |
 | `GET /api/search?q=` | Búsqueda por texto y por slug, con fragmento. |
-| `POST /api/upload` | Multipart `files` + `paths` (JSON con la ruta relativa de cada archivo, en el mismo orden) + `folder` opcional. Escribe directo, sin propuesta, y guarda una revisión. Una imagen sin carpeta va a `adjuntos/`. |
+| `POST /api/upload` | Multipart `files` + `paths` (JSON con la ruta relativa de cada archivo, en el mismo orden) + `folder` opcional. Si el contenido es igual no la reescribe. Una imagen sin carpeta va a `adjuntos/`. |
 | `GET /files/<ruta>` | Sirve una imagen del vault. |
-| `GET/POST /api/proposals`, `GET /api/proposals/:id` | Listar (filtros `status`, `slug`), crear y ver una propuesta con su `diff` y `stale`. |
-| `POST /api/proposals/:id/approve` · `/reject` | Resolver una propuesta. |
-| `GET /api/history?slug=`, `GET /api/history/revision?slug=&id=` | Revisiones de una nota y una revisión con su diff contra la versión actual. |
 
 ## Flujos
 
-**Propuestas** (`server/proposals.js`), estados `open → merged | rejected | conflict`:
-1. `POST /api/proposals` exige que el `baseHash` del editor coincida con la nota actual (409 si no) y encola `queueProposalReview`.
-2. `approve` vuelve a comparar hashes: si el artículo cambió mientras tanto, la propuesta pasa a `conflict` y no se fusiona. No hay merge de tres vías.
-3. Al fusionar se escribe la nota y se guarda la revisión.
-
 **Subida de carpetas** (frontend): pide el nombre con el que se guarda la carpeta (por defecto, el suyo) y sube en tandas de 40. Ignora `.obsidian`, y de otras carpetas ocultas como `.trash` solo rescata las imágenes, que van a `<carpeta>/adjuntos/`.
-
-**IA** (`server/ai.js`):
-- Salida estructurada (`output_config.format` con `json_schema`), `effort: "medium"` y fallback del lado del servidor (`betas: ["server-side-fallback-2026-07-01"]`, `fallbacks: "default"`).
-- Revisa `stop_reason` antes de leer la respuesta.
-- `new Anthropic()` sin argumentos: toma `ANTHROPIC_API_KEY` o una sesión de `ant auth login`. Sin credenciales todo funciona igual y la revisión queda en `error` con el motivo.
-- El contenido del usuario va entre etiquetas XML y el system prompt indica tratarlo como dato, no como instrucciones.
-- Corre en segundo plano: la API responde enseguida y el frontend consulta cada 2 s (`poll`) mientras el estado sea `pending`.
-- Sus textos se muestran con `aiText` (markdown en línea con fórmulas); por eso el system prompt le pide escribir las fórmulas en `$…$`.
 
 ## Frontend (`public/app.js`)
 
-- **Router por hash** (`route()` → objeto `views`): `#/`, `#/folder/<ruta>`, `#/note/<slug>`, `#/edit/<slug>`, `#/new?slug=`, `#/search?q=`, `#/proposals`, `#/proposal/<id>`, `#/history/<slug>`, `#/revision/<slug>/<id>`. Cada vista reemplaza `main.innerHTML`.
+- **Router por hash** (`route()` → objeto `views`): `#/`, `#/folder/<ruta>`, `#/note/<slug>`, `#/search?q=`. Cada vista reemplaza `main.innerHTML`.
 - **Markdown**: `renderMarkdown(md)` = `marked` + `DOMPurify` + fórmulas. La sintaxis de Obsidian son extensiones de `marked`, así que nunca se procesa dentro de bloques de código:
-  - `[[Destino|alias]]` y `[[Destino#sección]]`: se resuelven con el mapa `links` del servidor (`currentLinks`). `resolveLink` hace coincidir la ruta exacta y después el nombre de archivo sin distinguir mayúsculas, como Obsidian. Los inexistentes se ven en rojo y llevan a proponer el artículo.
+  - `[[Destino|alias]]` y `[[Destino#sección]]`: se resuelven con el mapa `links` del servidor (`currentLinks`). `resolveLink` hace coincidir la ruta exacta y después el nombre de archivo sin distinguir mayúsculas, como Obsidian. Los inexistentes se ven en rojo y no son enlaces.
   - `![[imagen.png|ancho]]`: se resuelve por nombre de archivo en cualquier carpeta con el mapa `embeds` (`currentEmbeds`); si falta se muestra un aviso. `extractLinks` ignora las imágenes.
   - `==resaltado==` y callouts `> [!tipo]` (plegables con `-`/`+`).
   - Fórmulas (`public/math.js`): `$$…$$` en bloque o dentro de un párrafo y `$…$` en línea. `$…$` no se activa con espacio tras el primer `$` ni con un dígito tras el último, para que `$5 y $10` siga siendo texto; `\$` es un dólar literal.
@@ -107,20 +86,17 @@ Interfaz suave y redondeada, con el violeta de Obsidian como acento, pocas líne
 - **Tipografía** (variables, servidas desde `node_modules/@fontsource-variable` en `/vendor/fonts/<nombre>`):
   - `--font-text`: STIX Two Text, solo para `.prose` (el cuerpo de las notas), a 18,5 px con guiones automáticos. Es la tipografía de las publicaciones técnicas y combina con las fórmulas de KaTeX.
   - `--font` / `--font-ui`: IBM Plex Sans, para títulos, tablas, títulos de callouts y toda la interfaz. Llega hasta peso 700: no uses 750 u 800.
-  - `--mono`: JetBrains Mono, para código, el editor y los diffs.
+  - `--mono`: JetBrains Mono, para el código.
 
 ## Reglas que no hay que romper
 
 - **Rutas**: todo texto del usuario que se vuelve ruta pasa por `normalizeSlug` (notas) o `normalizeAttachmentPath` (imágenes), que comparten `safeParts`. Nunca armes rutas a mano.
 - **HTML**: todo lo generado desde markdown pasa por `DOMPurify`, y todo texto interpolado en plantillas, por `esc()`. La única excepción son las fórmulas: DOMPurify borra el `<semantics>`/`<annotation>` del MathML de KaTeX, así que la extensión deja un marcador `<span data-math="n">` y `renderMarkdown` lo reemplaza después de sanitizar. Es seguro solo porque KaTeX sin `trust` no genera enlaces ni HTML propio: no actives `trust`.
-- **Propuestas concurrentes**: toda operación que lee, modifica y guarda una propuesta (`update`, `approve`, `reject`) pasa por `locked(id, …)`, y `save` escribe de forma atómica (temporal + `rename`). Si no, la revisión de IA que termina tarde pisa un rechazo, o una lectura ve un JSON a medias. Usá el mismo patrón si agregás operaciones.
-- **IA**: solo `server/ai.js` habla con Claude. Los tests nunca llaman a la API.
-- **Autenticación**: no hay; cualquiera puede aprobar. Si se agrega, el punto de entrada son las rutas `approve`/`reject`/`upload` de `app.js`.
+- **Autenticación**: no hay. La única ruta que escribe es `POST /api/upload`; si la app se publica, ese es el punto a proteger.
 
 ## Tests
 
-- `node:test`, sin dependencias extra. `startApp(t)` (en `test/helpers.js`) levanta la app en un puerto libre con directorios temporales y `fakeAI()`, que registra las llamadas en `ai.calls` y puede fallar con `fakeAI({ fail: true })`.
-- Después de una acción que encola trabajo de IA, esperá a `idle()` (`app.locals.idle()`) antes de afirmar algo.
+- `node:test`, sin dependencias extra. `startApp(t)` (en `test/helpers.js`) levanta la app en un puerto libre con un vault temporal y da `req` y `upload`.
 - El frontend no tiene tests de navegador: la lógica que valga la pena testear va en un módulo sin DOM, como `public/math.js`.
 
 ## Convenciones del repo

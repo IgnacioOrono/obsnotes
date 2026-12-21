@@ -1,10 +1,6 @@
-// Almacenamiento en archivos: notas (.md), adjuntos e historial de revisiones.
+// Almacenamiento en archivos: notas (.md) y adjuntos (imágenes) del vault.
 import fs from "node:fs/promises";
 import path from "node:path";
-import crypto from "node:crypto";
-
-export const hashContent = (content) =>
-  crypto.createHash("sha256").update(content ?? "").digest("hex").slice(0, 16);
 
 // Parte texto del usuario en segmentos de ruta seguros. Rechaza "..", archivos ocultos y caracteres raros.
 function safeParts(input) {
@@ -68,8 +64,7 @@ export function titleOf(slug, content) {
   return h1 ? h1[1].trim() : slug.split("/").pop();
 }
 
-export function createVault({ vaultDir, dataDir }) {
-  const historyDir = path.join(dataDir, "history");
+export function createVault({ vaultDir }) {
 
   const inside = (base, rel) => {
     const full = path.resolve(base, rel);
@@ -100,7 +95,7 @@ export function createVault({ vaultDir, dataDir }) {
     try {
       const content = await fs.readFile(notePath(slug), "utf8");
       const s = normalizeSlug(slug);
-      return { slug: s, content, hash: hashContent(content), title: titleOf(s, content) };
+      return { slug: s, content, title: titleOf(s, content) };
     } catch (e) {
       if (e.code === "ENOENT") return null;
       throw e;
@@ -165,46 +160,8 @@ export function createVault({ vaultDir, dataDir }) {
     return out;
   }
 
-  // Historial: data/history/<slug>/<timestamp>.json  { id, content, hash, author, message, savedAt }
-  const revDir = (slug) => inside(historyDir, normalizeSlug(slug));
-
-  async function saveRevision(slug, content, { author = "desconocido", message = "" } = {}) {
-    const dir = revDir(slug);
-    await fs.mkdir(dir, { recursive: true });
-    const id = `${Date.now()}-${crypto.randomBytes(3).toString("hex")}`;
-    const rev = { id, content, hash: hashContent(content), author, message, savedAt: new Date().toISOString() };
-    await fs.writeFile(path.join(dir, `${id}.json`), JSON.stringify(rev, null, 2));
-    return rev;
-  }
-
-  async function listRevisions(slug) {
-    let files;
-    try {
-      files = await fs.readdir(revDir(slug));
-    } catch (e) {
-      if (e.code === "ENOENT") return [];
-      throw e;
-    }
-    const revs = await Promise.all(
-      files.filter((f) => f.endsWith(".json")).map(async (f) =>
-        JSON.parse(await fs.readFile(path.join(revDir(slug), f), "utf8")))
-    );
-    return revs.sort((a, b) => b.id.localeCompare(a.id));
-  }
-
-  async function readRevision(slug, id) {
-    if (!/^[\w-]+$/.test(id)) throw new Error("id inválido");
-    try {
-      return JSON.parse(await fs.readFile(path.join(revDir(slug), `${id}.json`), "utf8"));
-    } catch (e) {
-      if (e.code === "ENOENT") return null;
-      throw e;
-    }
-  }
-
   return {
     readNote, writeNote, listNotes, listSlugs: () => walk(vaultDir), backlinks, search,
     listAttachments, writeAttachment,
-    saveRevision, listRevisions, readRevision,
   };
 }

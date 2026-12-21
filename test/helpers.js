@@ -3,29 +3,14 @@ import os from "node:os";
 import path from "node:path";
 import { createApp } from "../server/app.js";
 
-// IA falsa: registra las llamadas y devuelve respuestas fijas (o falla si fail=true).
-export function fakeAI({ fail = false } = {}) {
-  const calls = [];
-  return {
-    calls,
-    async reviewProposal(args) {
-      calls.push(["proposal", args.slug]);
-      if (fail) throw new Error("sin credenciales");
-      return { verdict: "approve", summary_of_change: "cambio menor", notes: [], model: "fake" };
-    },
-  };
-}
-
 // Levanta la app en un puerto libre con directorios temporales.
-export async function startApp(t, opts = {}) {
+export async function startApp(t) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "wiki-test-"));
-  const ai = opts.ai ?? fakeAI();
-  const app = createApp({ vaultDir: path.join(dir, "vault"), dataDir: path.join(dir, "data"), ai, logger: {} });
+  const app = createApp({ vaultDir: path.join(dir, "vault"), logger: {} });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });
   t.after(async () => {
-    await app.locals.idle();
     server.close();
     await fs.rm(dir, { recursive: true, force: true });
   });
@@ -45,5 +30,5 @@ export async function startApp(t, opts = {}) {
     if (folder) form.append("folder", folder);
     return req("POST", "/api/upload", form);
   };
-  return { app, ai, dir, base, req, upload, idle: () => app.locals.idle() };
+  return { app, dir, base, req, upload };
 }
