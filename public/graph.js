@@ -1,29 +1,48 @@
-// El "cerebro": grafo de notas al estilo de la vista de grafo de Obsidian, con el viaje del
-// lector dibujado encima (en qué orden fue abriendo las notas).
-// addStep y createSimulation no usan el DOM, así que se testean en node; mountGraph dibuja en
-// un <canvas> y maneja el mouse.
+// El "cerebro": un grafo que se arma a medida que el lector abre notas, como la vista de grafo
+// de Obsidian. Cada nota abierta se marca como un nodo, y cuando dos notas abiertas se
+// referencian con [[...]] aparece la unión entre ellas.
+// rememberNote, brainGraph y createSimulation no usan el DOM, así que se testean en node;
+// mountGraph dibuja en un <canvas> y maneja el mouse.
 
-// ---------- Viaje ----------
+// ---------- Memoria: qué notas se abrieron y a cuáles enlazan ----------
 
-// Agrega una nota al viaje. Volver a la misma nota no cuenta como paso, y se guardan los
-// últimos `max` pasos.
-export function addStep(steps, slug, max = 60) {
-  if (steps.at(-1) === slug) return steps;
-  return [...steps, slug].slice(-max);
+// memory: { [slug]: { title, links: [slug…] } }, en el orden en que se abrieron por primera vez.
+// Reabrir una nota actualiza su título y sus enlaces (pudo haber cambiado) sin moverla.
+export function rememberNote(memory, { slug, title, links }) {
+  const clean = [...new Set(links.filter((l) => l && l !== slug))];
+  return { ...memory, [slug]: { title, links: clean } };
+}
+
+// Nodos = notas abiertas; uniones = pares de notas abiertas en que una enlaza a la otra
+// (sin dirección ni repetidas). `exists` descarta notas que ya no están en el vault.
+export function brainGraph(memory, exists = () => true) {
+  const slugs = Object.keys(memory).filter(exists);
+  const open = new Set(slugs);
+  const seen = new Set();
+  const links = [];
+  for (const s of slugs) {
+    for (const t of memory[s].links) {
+      if (!open.has(t)) continue;
+      const key = s < t ? `${s}\n${t}` : `${t}\n${s}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      links.push({ source: s, target: t });
+    }
+  }
+  return { nodes: slugs.map((slug) => ({ slug, title: memory[slug].title })), links };
 }
 
 // ---------- Simulación de fuerzas ----------
 
 const REPULSION = 3000; // empuje entre todo par de nodos
-const LINK_LENGTH = 60; // largo de reposo de una arista
+const LINK_LENGTH = 70; // largo de reposo de una unión
 const LINK_STRENGTH = 0.05;
 const GRAVITY = 0.005; // atracción suave hacia el centro, para que no se dispersen los sueltos
 const DAMPING = 0.55; // cuánta velocidad se conserva en cada paso
 const ALPHA_DECAY = 0.985; // la "temperatura" baja en cada paso hasta que el grafo se queda quieto
 const ALPHA_MIN = 0.004;
 
-// Hash estable del slug: la posición inicial de cada nota es siempre la misma, así el grafo
-// no cambia de forma en cada recarga.
+// Hash estable de un texto, entre 0 y 1.
 function hash(str) {
   let h = 2166136261;
   for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619);
@@ -36,43 +55,50 @@ export function createSimulation() {
   let nodes = [];
   let links = [];
   let byId = new Map();
-  const remembered = new Map(); // posiciones de nodos que salieron (vista local) por si vuelven
   let alpha = 1;
 
-  function setData(data) {
-    for (const n of nodes) remembered.set(n.slug, n);
+  // anchor: slug junto al que aparece una nota nueva que no está unida a ninguna de las que ya
+  // estaban (normalmente, la nota desde la que se llegó).
+  function setData(data, { anchor, now = 0 } = {}) {
     const next = new Map();
+    const fresh = [];
     for (const { slug, title } of data.nodes) {
-      const prev = byId.get(slug) ?? remembered.get(slug);
+      const prev = byId.get(slug);
       if (prev) {
         next.set(slug, Object.assign(prev, { title }));
         continue;
       }
-      const a = hash(slug) * Math.PI * 2;
-      const r = 40 + hash(`${slug}#r`) * 160;
-      next.set(slug, { slug, title, group: groupOf(slug), x: Math.cos(a) * r, y: Math.sin(a) * r, vx: 0, vy: 0, degree: 0 });
+      const n = { slug, title, group: groupOf(slug), x: 0, y: 0, vx: 0, vy: 0, degree: 0, born: now };
+      next.set(slug, n);
+      fresh.push(n);
     }
+    const prevLinks = new Set(links.map((l) => `${l.source.slug}\n${l.target.slug}`));
     links = data.links
       .filter((l) => next.has(l.source) && next.has(l.target))
-      .map((l) => ({ source: next.get(l.source), target: next.get(l.target) }));
+      .map((l) => ({
+        source: next.get(l.source),
+        target: next.get(l.target),
+        born: prevLinks.has(`${l.source}\n${l.target}`) ? -Infinity : now,
+      }));
     for (const n of next.values()) n.degree = 0;
     for (const l of links) {
       l.source.degree++;
       l.target.degree++;
     }
-    // Una nota nueva arranca al lado de una vecina que ya tenía lugar, no en cualquier parte.
-    for (const l of links) {
-      for (const [a, b] of [[l.source, l.target], [l.target, l.source]]) {
-        if (!byId.has(a.slug) && !remembered.has(a.slug) && (byId.has(b.slug) || remembered.has(b.slug))) {
-          a.x = b.x + (hash(a.slug) - 0.5) * 30;
-          a.y = b.y + (hash(`${a.slug}#y`) - 0.5) * 30;
-        }
-      }
+    // Una nota nueva arranca al lado de una vecina que ya estaba; si no tiene, al lado del
+    // ancla, y si tampoco hay ancla, cerca del centro.
+    for (const n of fresh) {
+      const l = links.find((k) => (k.source === n && !fresh.includes(k.target)) || (k.target === n && !fresh.includes(k.source)));
+      const base = l ? (l.source === n ? l.target : l.source) : byId.get(anchor);
+      const a = hash(n.slug) * Math.PI * 2;
+      const r = base ? 35 : 20 + hash(`${n.slug}#r`) * 60;
+      n.x = (base?.x ?? 0) + Math.cos(a) * r;
+      n.y = (base?.y ?? 0) + Math.sin(a) * r;
     }
-    const changed = next.size !== byId.size || [...next.keys()].some((k) => !byId.has(k));
+    const changed = fresh.length > 0 || next.size !== byId.size;
     nodes = [...next.values()];
     byId = next;
-    alpha = Math.max(alpha, changed ? 1 : 0.3);
+    alpha = Math.max(alpha, changed ? 0.8 : 0.2);
   }
 
   function tick() {
@@ -128,21 +154,10 @@ export function createSimulation() {
   };
 }
 
-// Vista local: la nota actual, sus vecinas y las notas del viaje, con las aristas entre ellas.
-export function localSubgraph(data, focus, steps) {
-  if (!focus) return data;
-  const keep = new Set([focus, ...steps]);
-  for (const l of data.links) {
-    if (l.source === focus) keep.add(l.target);
-    if (l.target === focus) keep.add(l.source);
-  }
-  return {
-    nodes: data.nodes.filter((n) => keep.has(n.slug)),
-    links: data.links.filter((l) => keep.has(l.source) && keep.has(l.target)),
-  };
-}
-
 // ---------- Dibujo e interacción ----------
+
+const BIRTH_MS = 900; // duración de la animación con que aparece un nodo o una unión
+const ease = (t) => 1 - (1 - t) ** 3;
 
 // Tonos por carpeta de primer nivel (cada materia), separados por el ángulo áureo para que
 // carpetas vecinas no queden con colores parecidos. Arrancan en turquesa para no confundirse
@@ -154,11 +169,8 @@ const groupFill = (group, groups, dark) =>
 export function mountGraph(canvas, { onOpen }) {
   const ctx = canvas.getContext("2d");
   const sim = createSimulation();
-  const view = { x: 0, y: 0, k: 1.5 }; // desplazamiento (px de pantalla) y zoom
-  let full = { nodes: [], links: [] };
-  let mode = "global";
+  const view = { x: 0, y: 0, k: 1.4 }; // desplazamiento (px de pantalla) y zoom
   let focus = null;
-  let steps = [];
   let groups = [];
   let hover = null;
   let follow = true; // la cámara sigue a la nota actual hasta que el usuario mueve la vista
@@ -179,13 +191,8 @@ export function mountGraph(canvas, { onOpen }) {
   const css = (name) => getComputedStyle(canvas).getPropertyValue(name).trim();
   const dark = () => matchMedia("(prefers-color-scheme: dark)").matches;
   const toScreen = (n) => [n.x * view.k + view.x + w / 2, n.y * view.k + view.y + h / 2];
-  const radius = (n) => 3.2 + Math.sqrt(n.degree) * 1.6;
-
-  function applyData() {
-    sim.setData(mode === "local" ? localSubgraph(full, focus, steps) : full);
-    groups = [...new Set(full.nodes.map((n) => groupOf(n.slug)))].sort();
-    wake();
-  }
+  const radius = (n) => (4 + Math.sqrt(n.degree) * 1.8) * Math.min(1.5, Math.max(0.7, view.k));
+  const growth = (born, now) => ease(Math.min(1, Math.max(0, (now - born) / BIRTH_MS)));
 
   function resize() {
     const r = canvas.getBoundingClientRect();
@@ -195,6 +202,7 @@ export function mountGraph(canvas, { onOpen }) {
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    draw();
     wake();
   }
 
@@ -204,21 +212,24 @@ export function mountGraph(canvas, { onOpen }) {
 
   function loop() {
     frame = 0;
+    const now = performance.now();
     const moving = sim.tick();
     let camera = false;
     const target = focus && sim.node(focus);
     if (follow && target) {
       const tx = -target.x * view.k;
       const ty = -target.y * view.k;
-      view.x += (tx - view.x) * 0.12;
-      view.y += (ty - view.y) * 0.12;
+      view.x += (tx - view.x) * 0.1;
+      view.y += (ty - view.y) * 0.1;
       camera = Math.abs(tx - view.x) + Math.abs(ty - view.y) > 0.5;
     }
-    draw();
-    if (moving || camera) wake();
+    const animating = sim.nodes.some((n) => now - n.born < BIRTH_MS) || sim.links.some((l) => now - l.born < BIRTH_MS);
+    draw(now);
+    if (moving || camera || animating) wake();
   }
 
-  function draw() {
+  function draw(now = performance.now()) {
+    if (!w) return;
     ctx.clearRect(0, 0, w, h);
     const accent = color("--accent");
     const text = color("--text");
@@ -226,134 +237,107 @@ export function mountGraph(canvas, { onOpen }) {
     const edge = color("--graph-edge");
     const bg = color("--bg");
     const font = css("--font-ui");
-    const neighbors = new Set();
+
+    if (!sim.nodes.length) {
+      ctx.fillStyle = muted;
+      ctx.font = `14px ${font}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("Abrí una nota: cada una que leas", w / 2, h / 2 - 10);
+      ctx.fillText("se va a marcar acá.", w / 2, h / 2 + 10);
+      return;
+    }
+
     const lit = hover ?? (focus && sim.node(focus));
-    if (lit) {
-      neighbors.add(lit);
-      for (const l of sim.links) {
-        if (l.source === lit) neighbors.add(l.target);
-        if (l.target === lit) neighbors.add(l.source);
-      }
+    const neighbors = new Set(lit ? [lit] : []);
+    for (const l of sim.links) {
+      if (l.source === lit) neighbors.add(l.target);
+      if (l.target === lit) neighbors.add(l.source);
     }
     const dim = (n) => hover && !neighbors.has(n);
 
-    // Aristas
-    ctx.lineWidth = 1;
+    // Uniones: una nueva se dibuja creciendo desde la nota recién abierta.
     for (const l of sim.links) {
-      const [x1, y1] = toScreen(l.source);
-      const [x2, y2] = toScreen(l.target);
-      const on = lit && (l.source === lit || l.target === lit);
-      ctx.strokeStyle = on ? accent : edge;
-      ctx.globalAlpha = hover && !on ? 0.25 : on ? 0.8 : 1;
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-
-    // Viaje: una flecha por cada paso, más opaca cuanto más reciente.
-    const trail = steps.map((s) => sim.node(s)).filter(Boolean);
-    for (let i = 1; i < trail.length; i++) {
-      const a = trail[i - 1];
-      const b = trail[i];
-      if (a === b) continue;
+      const g = growth(l.born, now);
+      if (!g) continue;
+      const fromNew = l.target.born > l.source.born;
+      const [a, b] = fromNew ? [l.target, l.source] : [l.source, l.target];
       const [x1, y1] = toScreen(a);
       const [x2, y2] = toScreen(b);
-      const age = (i + 1) / trail.length;
-      ctx.strokeStyle = accent;
-      ctx.globalAlpha = 0.25 + 0.65 * age;
-      ctx.lineWidth = 1.5 + 1.5 * age;
-      // Curva hacia un costado, así ida y vuelta entre dos notas no se superponen.
-      const mx = (x1 + x2) / 2 - (y2 - y1) * 0.18;
-      const my = (y1 + y2) / 2 + (x2 - x1) * 0.18;
+      const on = lit && (l.source === lit || l.target === lit);
+      ctx.strokeStyle = on || g < 1 ? accent : edge;
+      ctx.globalAlpha = hover && !on ? 0.2 : on ? 0.75 : 1;
+      ctx.lineWidth = on ? 1.6 : 1.2;
       ctx.beginPath();
       ctx.moveTo(x1, y1);
-      ctx.quadraticCurveTo(mx, my, x2, y2);
+      ctx.lineTo(x1 + (x2 - x1) * g, y1 + (y2 - y1) * g);
       ctx.stroke();
-      // Punta de flecha al llegar, un poco antes del borde del nodo.
-      const ang = Math.atan2(y2 - my, x2 - mx);
-      const back = radius(b) * view.k + 3;
-      const px = x2 - Math.cos(ang) * back;
-      const py = y2 - Math.sin(ang) * back;
-      const size = 5 + 2 * age;
-      ctx.fillStyle = accent;
-      ctx.beginPath();
-      ctx.moveTo(px, py);
-      ctx.lineTo(px - Math.cos(ang - 0.45) * size, py - Math.sin(ang - 0.45) * size);
-      ctx.lineTo(px - Math.cos(ang + 0.45) * size, py - Math.sin(ang + 0.45) * size);
-      ctx.closePath();
-      ctx.fill();
     }
     ctx.globalAlpha = 1;
-    ctx.lineWidth = 1;
 
-    // Nodos
-    const lastStep = new Map(steps.map((s, i) => [s, i + 1]));
+    // Nodos: uno nuevo aparece creciendo, con una onda que se expande.
     const isDark = dark();
     for (const n of sim.nodes) {
       const [x, y] = toScreen(n);
-      const r = radius(n) * Math.min(1.6, Math.max(0.7, view.k));
+      const g = growth(n.born, now);
       const current = n.slug === focus;
+      const r = radius(n) * (current ? 1.25 : 1) * g;
+      if (g < 1) {
+        ctx.strokeStyle = accent;
+        ctx.globalAlpha = 1 - g;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(x, y, radius(n) + 26 * g, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       ctx.globalAlpha = dim(n) ? 0.3 : 1;
       if (current) {
         ctx.fillStyle = accent;
-        ctx.globalAlpha = 0.18;
+        ctx.globalAlpha = 0.16;
         ctx.beginPath();
-        ctx.arc(x, y, r + 9, 0, Math.PI * 2);
+        ctx.arc(x, y, r + 8, 0, Math.PI * 2);
         ctx.fill();
         ctx.globalAlpha = 1;
       }
       ctx.fillStyle = current ? accent : groupFill(n.group, groups, isDark);
       ctx.beginPath();
-      ctx.arc(x, y, current ? r + 2 : r, 0, Math.PI * 2);
+      ctx.arc(x, y, Math.max(0, r), 0, Math.PI * 2);
       ctx.fill();
-      if (lastStep.has(n.slug) && !current) {
-        ctx.strokeStyle = accent;
-        ctx.lineWidth = 2;
-        ctx.stroke();
-        ctx.lineWidth = 1;
-      }
-    }
-
-    // Etiquetas: siempre para la nota actual, la señalada, sus vecinas y el viaje; el resto
-    // solo con zoom.
-    ctx.textAlign = "center";
-    ctx.textBaseline = "top";
-    for (const n of sim.nodes) {
-      const important = n.slug === focus || n === hover || (lit && neighbors.has(n)) || lastStep.has(n.slug);
-      if (!important && view.k < 1.3) continue;
-      if (dim(n)) continue;
-      const [x, y] = toScreen(n);
-      const r = radius(n) * Math.min(1.6, Math.max(0.7, view.k));
-      const strong = n.slug === focus || n === hover;
-      ctx.font = `${strong ? 650 : 500} ${strong ? 12.5 : 11}px ${font}`;
-      ctx.fillStyle = strong ? text : muted;
-      const label = n.title.length > 28 ? `${n.title.slice(0, 27)}…` : n.title;
-      // Contorno del color del fondo: la etiqueta se lee aunque pase una arista por detrás.
-      ctx.strokeStyle = bg;
-      ctx.lineWidth = 3;
-      ctx.lineJoin = "round";
-      ctx.strokeText(label, x, y + r + 4);
-      ctx.fillText(label, x, y + r + 4);
-      ctx.lineWidth = 1;
-      if (lastStep.has(n.slug)) { // número del último paso en que se visitó
-        ctx.font = `700 9.5px ${font}`;
-        ctx.fillStyle = accent;
-        ctx.fillText(String(lastStep.get(n.slug)), x + r + 6, y - r - 8);
-      }
     }
     ctx.globalAlpha = 1;
+    ctx.lineWidth = 1;
+
+    // Etiquetas: con pocas notas, todas; con muchas, solo con zoom o cerca de la señalada.
+    const all = sim.nodes.length <= 40 || view.k >= 1.2;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    ctx.lineJoin = "round";
+    for (const n of sim.nodes) {
+      if (dim(n) || (!all && !neighbors.has(n))) continue;
+      const [x, y] = toScreen(n);
+      const strong = n.slug === focus || n === hover;
+      ctx.globalAlpha = growth(n.born, now);
+      ctx.font = `${strong ? 600 : 450} ${strong ? 12.5 : 11.5}px ${font}`;
+      ctx.fillStyle = strong ? text : muted;
+      const label = n.title.length > 30 ? `${n.title.slice(0, 29)}…` : n.title;
+      // Contorno del color del fondo: la etiqueta se lee aunque pase una unión por detrás.
+      ctx.strokeStyle = bg;
+      ctx.lineWidth = 3;
+      ctx.strokeText(label, x, y + radius(n) * (strong ? 1.25 : 1) + 5);
+      ctx.fillText(label, x, y + radius(n) * (strong ? 1.25 : 1) + 5);
+    }
+    ctx.globalAlpha = 1;
+    ctx.lineWidth = 1;
   }
 
-  // Nodo bajo el puntero (en px de pantalla), con un margen para que los chicos sean fáciles de tocar.
+  // Nodo bajo el puntero (en px de pantalla), con margen para que los chicos sean fáciles de tocar.
   function hit(px, py) {
     let best = null;
     let bestD = Infinity;
     for (const n of sim.nodes) {
       const [x, y] = toScreen(n);
       const d = Math.hypot(px - x, py - y);
-      if (d < radius(n) * Math.max(1, view.k) + 6 && d < bestD) {
+      if (d < radius(n) + 7 && d < bestD) {
         best = n;
         bestD = d;
       }
@@ -365,6 +349,10 @@ export function mountGraph(canvas, { onOpen }) {
   const local = (e) => {
     const r = canvas.getBoundingClientRect();
     return [e.clientX - r.left, e.clientY - r.top];
+  };
+  const redraw = () => {
+    wake();
+    if (!frame) draw();
   };
 
   canvas.addEventListener("pointerdown", (e) => {
@@ -381,8 +369,7 @@ export function mountGraph(canvas, { onOpen }) {
       if (n !== hover) {
         hover = n;
         canvas.style.cursor = n ? "pointer" : "grab";
-        wake();
-        if (!frame) draw();
+        redraw();
       }
       return;
     }
@@ -398,8 +385,7 @@ export function mountGraph(canvas, { onOpen }) {
       view.x = drag.viewX + px - drag.startX;
       view.y = drag.viewY + py - drag.startY;
     }
-    wake();
-    if (!frame) draw();
+    redraw();
   });
   const end = () => {
     if (!drag) return;
@@ -413,7 +399,7 @@ export function mountGraph(canvas, { onOpen }) {
   canvas.addEventListener("pointerleave", () => {
     if (drag || !hover) return;
     hover = null;
-    draw();
+    redraw();
   });
   canvas.addEventListener("wheel", (e) => {
     e.preventDefault();
@@ -426,7 +412,7 @@ export function mountGraph(canvas, { onOpen }) {
     view.y = cy - ((cy - view.y) * k) / view.k;
     view.k = k;
     follow = false;
-    draw();
+    redraw();
   }, { passive: false });
   canvas.addEventListener("dblclick", (e) => {
     const [px, py] = local(e);
@@ -437,35 +423,27 @@ export function mountGraph(canvas, { onOpen }) {
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => draw());
 
   const api = {
-    setData(data) {
-      full = data;
-      applyData();
+    // data: { nodes, links } de brainGraph. anchor: ver createSimulation.setData.
+    // Con animate: false (al cargar la página) los nodos aparecen sin animación.
+    setData(data, anchor, { animate = true } = {}) {
+      sim.setData(data, { anchor, now: animate ? performance.now() : -Infinity });
+      groups = [...new Set(data.nodes.map((n) => groupOf(n.slug)))].sort();
+      redraw();
     },
-    setFocus(slug, journey) {
-      const refilter = mode === "local" && (slug !== focus || journey.length !== steps.length);
+    setFocus(slug) {
       focus = slug;
-      steps = journey;
       follow = true;
-      if (refilter) applyData();
-      else wake();
-      if (!frame) draw();
-    },
-    setMode(m) {
-      mode = m;
-      applyData();
-      follow = true;
+      redraw();
     },
     setVisible(v) {
       visible = v;
-      if (v) {
-        resize();
-        wake();
-      } else if (frame) {
+      if (v) resize();
+      else if (frame) {
         cancelAnimationFrame(frame);
         frame = 0;
       }
     },
-    // Encuadra todos los nodos visibles.
+    // Encuadra todos los nodos.
     fit() {
       const ns = sim.nodes;
       if (!ns.length || !w) return;
@@ -473,17 +451,11 @@ export function mountGraph(canvas, { onOpen }) {
       const xs = ns.map((n) => n.x);
       const ys = ns.map((n) => n.y);
       const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-      view.k = Math.min(2, Math.max(0.2, Math.min((w - 60) / (maxX - minX || 1), (h - 60) / (maxY - minY || 1))));
+      view.k = Math.min(1.8, Math.max(0.2, Math.min((w - 80) / (maxX - minX || 1), (h - 80) / (maxY - minY || 1))));
       view.x = -((minX + maxX) / 2) * view.k;
       view.y = -((minY + maxY) / 2) * view.k;
-      draw();
+      redraw();
     },
-    center() {
-      follow = true;
-      wake();
-    },
-    groupColor: (group) => groupFill(group, groups, dark()),
-    get groups() { return groups; },
   };
   return api;
 }

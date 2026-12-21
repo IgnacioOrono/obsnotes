@@ -2,7 +2,7 @@ import { marked } from "/vendor/marked/marked.esm.js";
 import DOMPurify from "/vendor/dompurify/purify.es.mjs";
 import katex from "/vendor/katex/katex.mjs";
 import { mathExtensions } from "/math.js";
-import { mountGraph, addStep } from "/graph.js";
+import { mountGraph, rememberNote, brainGraph } from "/graph.js";
 
 const $ = (sel) => document.querySelector(sel);
 const main = $("#main");
@@ -146,9 +146,7 @@ function buildTree(list) {
 
 async function refreshSidebar() {
   notes = await api("/api/notes");
-  graphLoaded = false;
-  if (!$("#brain").hidden) loadGraph();
-  renderJourney();
+  brain.setData(brainData(), null, { animate: false }); // quita notas borradas
   $("#tree").innerHTML = notes.length ? buildTree(notes) : `<p class="empty">Todavía no hay notas.</p>`;
   const open = await api("/api/proposals?status=open");
   const badge = $("#pending-count");
@@ -165,50 +163,37 @@ function markCurrent() {
   });
 }
 
-// ---------- Cerebro y viaje ----------
-// El viaje es la lista de notas que se fueron abriendo, en orden. Vive en este navegador
-// (localStorage), no en el servidor: es de cada lector.
-const JOURNEY_KEY = "viaje";
-let journey = [];
+// ---------- Cerebro ----------
+// Cada nota que se abre se marca como un nodo y se recuerdan sus enlaces; cuando dos notas
+// abiertas se referencian, aparece la unión. Vive en este navegador (localStorage): es de
+// cada lector, no del servidor.
+const MEMORY_KEY = "cerebro-notas";
+let memory = {};
 try {
-  journey = JSON.parse(localStorage.getItem(JOURNEY_KEY) || "[]").filter((s) => typeof s === "string");
-} catch { /* viaje corrupto: se empieza de cero */ }
+  const saved = JSON.parse(localStorage.getItem(MEMORY_KEY) || "{}");
+  for (const [slug, v] of Object.entries(saved))
+    if (typeof v?.title === "string" && Array.isArray(v.links)) memory[slug] = { title: v.title, links: v.links.filter((l) => typeof l === "string") };
+} catch { /* memoria corrupta: se empieza de cero */ }
 let focusSlug = null;
-let graphLoaded = false;
 
 const brain = mountGraph($("#brain-canvas"), { onOpen: (slug) => { location.hash = noteHref(slug); } });
+// Solo notas que siguen existiendo (antes de cargar la lista, todas).
+const brainData = () => {
+  const known = new Set(notes.map((n) => n.slug));
+  return brainGraph(memory, (s) => !notes.length || known.has(s));
+};
 
-async function loadGraph() {
-  try {
-    brain.setData(await api("/api/graph"));
-    graphLoaded = true;
-    $("#brain-legend").innerHTML = brain.groups.length > 1 ? brain.groups.map((g) =>
-      `<li><span class="dot" style="background:${brain.groupColor(g)}"></span>${esc(g || "Sueltas")}</li>`).join("") : "";
-  } catch (e) {
-    toast(`No se pudo cargar el cerebro: ${e.message}`);
+// slug: la nota abierta (con su título y los slugs a los que enlaza), o null si la vista no es una nota.
+function setFocus(note) {
+  const prev = focusSlug;
+  focusSlug = note?.slug ?? null;
+  if (note) {
+    memory = rememberNote(memory, note);
+    localStorage.setItem(MEMORY_KEY, JSON.stringify(memory));
+    brain.setData(brainData(), prev);
   }
-}
-
-// slug: la nota abierta, o null si la vista no es una nota.
-function setFocus(slug) {
-  focusSlug = slug;
-  if (slug) {
-    journey = addStep(journey, slug);
-    localStorage.setItem(JOURNEY_KEY, JSON.stringify(journey));
-  }
-  brain.setFocus(slug, journey);
-  renderJourney();
-}
-
-const JOURNEY_SHOWN = 12;
-function renderJourney() {
-  const titles = new Map(notes.map((n) => [n.slug, n.title]));
-  const offset = Math.max(0, journey.length - JOURNEY_SHOWN);
-  $("#journey-list").innerHTML = journey.length
-    ? journey.slice(offset).map((s, i) => `<li value="${offset + i + 1}"${s === focusSlug && offset + i === journey.length - 1 ? ' aria-current="step"' : ""}>
-        <a href="${noteHref(s)}" title="${esc(s)}">${esc(titles.get(s) ?? s.split("/").pop())}</a></li>`).join("")
-    : `<li class="empty">Abrí una nota y el recorrido se va a dibujar acá.</li>`;
-  $("#journey-reset").hidden = !journey.length;
+  brain.setFocus(focusSlug);
+  $("#brain-reset").hidden = !Object.keys(memory).length;
 }
 
 function setBrainOpen(open) {
@@ -218,24 +203,17 @@ function setBrainOpen(open) {
   $("#brain-toggle").hidden = open;
   $("#brain-toggle").setAttribute("aria-pressed", String(open));
   brain.setVisible(open);
-  if (open && !graphLoaded) loadGraph();
-}
-
-function setBrainMode(mode) {
-  localStorage.setItem("cerebro-modo", mode);
-  document.querySelectorAll("#brain [data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
-  brain.setMode(mode);
 }
 
 $("#brain-toggle").addEventListener("click", () => setBrainOpen(true));
 $("#brain-close").addEventListener("click", () => setBrainOpen(false));
 $("#brain-fit").addEventListener("click", () => brain.fit());
-document.querySelectorAll("#brain [data-mode]").forEach((b) => b.addEventListener("click", () => setBrainMode(b.dataset.mode)));
-$("#journey-reset").addEventListener("click", () => {
-  journey = focusSlug ? [focusSlug] : [];
-  localStorage.setItem(JOURNEY_KEY, JSON.stringify(journey));
-  brain.setFocus(focusSlug, journey);
-  renderJourney();
+$("#brain-reset").addEventListener("click", () => {
+  if (!confirm("¿Borrar el cerebro y empezar de nuevo?")) return;
+  memory = {};
+  localStorage.removeItem(MEMORY_KEY);
+  brain.setData(brainData());
+  route(); // si hay una nota abierta, vuelve a marcarse como primer nodo
 });
 // G muestra u oculta el cerebro, salvo mientras se escribe.
 addEventListener("keydown", (e) => {
@@ -450,7 +428,7 @@ const views = {
     }
     currentLinks = note.links;
     currentEmbeds = note.embeds ?? {};
-    setFocus(note.slug);
+    setFocus({ slug: note.slug, title: note.title, links: Object.values(note.links) });
 
     main.innerHTML = `<article class="page">
       ${breadcrumbs(note.slug.split("/").slice(0, -1))}
@@ -663,6 +641,6 @@ async function route() {
 
 addEventListener("hashchange", route);
 await refreshSidebar();
-setBrainMode(localStorage.getItem("cerebro-modo") === "local" ? "local" : "global");
-setBrainOpen(localStorage.getItem("cerebro") === "1");
+// Visible salvo que se haya cerrado; en pantallas angostas tapa el texto, así que ahí arranca oculto.
+setBrainOpen(localStorage.getItem("cerebro") === "1" || (localStorage.getItem("cerebro") === null && innerWidth > 1180));
 route();

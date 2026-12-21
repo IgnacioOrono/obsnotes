@@ -146,28 +146,6 @@ export function createVault({ vaultDir, dataDir }) {
     return out;
   }
 
-  // Grafo de notas para el "cerebro": un nodo por nota y una arista por cada par de notas
-  // enlazadas con [[...]] (sin dirección ni repetidos). Los enlaces rotos no aparecen.
-  async function graph() {
-    const slugs = (await walk(vaultDir)).sort((a, b) => a.localeCompare(b));
-    const nodes = [];
-    const links = [];
-    const seen = new Set();
-    for (const s of slugs) {
-      const n = await readNote(s);
-      nodes.push({ slug: s, title: n.title });
-      for (const l of extractLinks(n.content)) {
-        const t = resolveLink(l, slugs);
-        if (!t || t === s) continue;
-        const key = s < t ? `${s}\n${t}` : `${t}\n${s}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        links.push({ source: s, target: t });
-      }
-    }
-    return { nodes, links };
-  }
-
   async function search(q) {
     const needle = q.trim().toLowerCase();
     if (!needle) return [];
@@ -225,7 +203,7 @@ export function createVault({ vaultDir, dataDir }) {
   }
 
   return {
-    readNote, writeNote, listNotes, listSlugs: () => walk(vaultDir), backlinks, graph, search,
+    readNote, writeNote, listNotes, listSlugs: () => walk(vaultDir), backlinks, search,
     listAttachments, writeAttachment,
     saveRevision, listRevisions, readRevision,
   };

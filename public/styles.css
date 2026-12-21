@@ -100,8 +100,6 @@ main { padding: 48px clamp(20px, 6vw, 80px); outline: none; }
 .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 24px; }
 .toolbar .notice { font-size: 13px; color: var(--muted); align-self: center; }
 
-.linkbtn { background: none; border: 0; color: var(--accent); padding: 0; font-size: 12px; font-weight: 700; }
-.linkbtn:hover { background: none; color: var(--accent-strong); text-decoration: underline; }
 
 /* Texto de las notas en serif, como un artículo: más grande, con guiones y números alineados. */
 .prose {
@@ -238,47 +236,30 @@ form.editor textarea { min-height: 55vh; font: 14px/1.55 var(--mono); resize: ve
 #toast.show { opacity: 1; }
 .empty { color: var(--muted); }
 
-/* Cerebro: panel a la derecha con el grafo de notas y el viaje */
+/* Cerebro: panel a la derecha con el grafo de las notas abiertas */
 body.brain-open { grid-template-columns: 280px minmax(0, 1fr) var(--brain-w); }
 .brain {
   position: sticky; top: 0; height: 100vh;
   display: flex; flex-direction: column; gap: 10px;
-  padding: 16px 16px 14px;
+  padding: 16px;
   background: var(--panel);
   border-left: 1px solid var(--border);
   font-family: var(--font-ui);
 }
 .brain[hidden] { display: none; }
-.brain-head { display: flex; align-items: center; gap: 8px; }
+.brain-head { display: flex; align-items: center; gap: 4px; }
 .brain-head h2 { margin: 0 auto 0 0; font-size: 15px; font-weight: 600; letter-spacing: .01em; }
-.seg { display: inline-flex; background: var(--bg); border-radius: 999px; padding: 2px; }
-.seg button { background: transparent; border: 0; color: var(--muted); padding: 3px 11px; font-size: 12.5px; }
-.seg button:hover { background: var(--accent-soft); color: var(--accent-strong); }
-.seg button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
 button.icon {
   width: 28px; height: 28px; padding: 0; display: grid; place-items: center;
   background: transparent; border: 0; color: var(--muted); font-size: 18px; line-height: 1;
 }
+button.icon[hidden] { display: none; }
 button.icon:hover { background: var(--accent-soft); color: var(--accent-strong); }
 #brain-canvas {
   flex: 1 1 auto; min-height: 220px; width: 100%;
   background: var(--bg); border-radius: var(--radius);
   cursor: grab; touch-action: none;
 }
-.brain-tip { margin: -4px 0 0; font-size: 11.5px; color: var(--muted); text-align: center; }
-.journey-head { display: flex; align-items: baseline; justify-content: space-between; }
-.journey h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--muted); }
-#journey-list {
-  margin: 6px 0 0; padding: 0 0 0 2.2em; max-height: 26vh; overflow: auto;
-  font-size: 13.5px; line-height: 1.5;
-}
-#journey-list li::marker { color: var(--accent); font-variant-numeric: tabular-nums; font-size: 12px; }
-#journey-list li.empty { list-style: none; margin-left: -2.2em; font-size: 13px; }
-#journey-list a { color: var(--text); }
-#journey-list li[aria-current="step"] a { color: var(--accent-strong); font-weight: 700; }
-.legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--muted); }
-.legend:empty { display: none; }
-.legend .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; }
 .brain-toggle {
   position: fixed; top: 16px; right: 18px; z-index: 4;
   display: inline-flex; align-items: center; gap: 6px;

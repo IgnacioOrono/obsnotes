@@ -73,8 +73,6 @@ export function createApp({
     res.json({ ...note, links, embeds, backlinks: await vault.backlinks(slug), openProposals });
   }));
 
-  app.get("/api/graph", wrap(async (_req, res) => res.json(await vault.graph())));
-
   app.get("/api/search", wrap(async (req, res) => res.json(await vault.search(String(req.query.q ?? "")))));
 
   // Subida directa (el dueño del vault): notas .md e imágenes, sueltas o carpetas enteras.

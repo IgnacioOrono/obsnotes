@@ -8,7 +8,7 @@ Proyecto de práctica con agentes de IA: una wiki de apuntes estilo Obsidian (ca
 
 - El dueño sube notas `.md`, imágenes o carpetas enteras de Obsidian.
 - Cualquiera propone ediciones al estilo Wikipedia: propuesta → revisión → aprobar o rechazar.
-- Un panel lateral, el **cerebro**, muestra las notas como grafo (como la vista de grafo de Obsidian) y dibuja encima el **viaje**: en qué orden fue abriendo las notas el lector.
+- Un panel lateral, el **cerebro**, arma un grafo a medida que el lector abre notas, como la vista de grafo de Obsidian: cada nota abierta se marca como un nodo y, cuando dos notas abiertas se referencian con `[[...]]`, aparece la unión.
 - Claude revisa cada propuesta y recomienda aprobarla o pedir cambios. Es el único uso de IA. (Hubo un resumen de IA por artículo; se quitó porque por ahora no se usa, y está en la historia de git.)
 - La interfaz y los mensajes de commit están en español rioplatense ("subí", "usá").
 
@@ -38,7 +38,7 @@ node --test --test-name-pattern="conflicto"   # tests que coincidan con un nombr
 | `public/index.html` | Estructura fija: barra lateral, `<main>`, diálogo de carpeta y toast. |
 | `public/app.js` | SPA: router por hash, vistas, extensiones de `marked` para la sintaxis de Obsidian, subida de archivos y carpetas. |
 | `public/math.js` | Extensiones de `marked` para LaTeX. No usa el DOM, así que se testea en node. |
-| `public/graph.js` | El cerebro: `addStep` (viaje), `createSimulation` (fuerzas), `localSubgraph` (sin DOM, testeados) y `mountGraph` (dibujo en `<canvas>` e interacción). |
+| `public/graph.js` | El cerebro: `rememberNote` y `brainGraph` (qué se abrió y qué uniones hay), `createSimulation` (fuerzas), todos sin DOM y testeados, y `mountGraph` (dibujo en `<canvas>` e interacción). |
 | `public/styles.css` | Todo el estilo. Colores en variables de `:root`. |
 | `test/` | `api.test.js` (HTTP de punta a punta), `proposals.test.js`, `vault.test.js`, `math.test.js`, `graph.test.js`; `helpers.js` trae `startApp` y `fakeAI`. |
 
@@ -57,7 +57,6 @@ node --test --test-name-pattern="conflicto"   # tests que coincidan con un nombr
 |---|---|
 | `GET /api/notes` | `[{ slug, title }]` de todas las notas. |
 | `GET /api/note?slug=` | La nota con `hash`, `links` (destino → slug o `null`), `embeds` (imagen → ruta o `null`), `backlinks` y `openProposals`. |
-| `GET /api/graph` | `{ nodes: [{ slug, title }], links: [{ source, target }] }`: una arista por par de notas enlazadas, sin dirección ni repetidos; los enlaces rotos no aparecen. |
 | `GET /api/search?q=` | Búsqueda por texto y por slug, con fragmento. |
 | `POST /api/upload` | Multipart `files` + `paths` (JSON con la ruta relativa de cada archivo, en el mismo orden) + `folder` opcional. Escribe directo, sin propuesta, y guarda una revisión. Una imagen sin carpeta va a `adjuntos/`. |
 | `GET /files/<ruta>` | Sirve una imagen del vault. |
@@ -90,12 +89,13 @@ node --test --test-name-pattern="conflicto"   # tests que coincidan con un nombr
   - `![[imagen.png|ancho]]`: se resuelve por nombre de archivo en cualquier carpeta con el mapa `embeds` (`currentEmbeds`); si falta se muestra un aviso. `extractLinks` ignora las imágenes.
   - `==resaltado==` y callouts `> [!tipo]` (plegables con `-`/`+`).
   - Fórmulas (`public/math.js`): `$$…$$` en bloque o dentro de un párrafo y `$…$` en línea. `$…$` no se activa con espacio tras el primer `$` ni con un dígito tras el último, para que `$5 y $10` siga siendo texto; `\$` es un dólar literal.
-- **Cerebro** (`#brain` en `index.html`, sección «Cerebro y viaje» de `app.js`, `public/graph.js`):
-  - Se muestra u oculta con el botón «Cerebro», la × del panel o la tecla G; el estado y el modo (Global / Local) quedan en `localStorage` (`cerebro`, `cerebro-modo`).
-  - El grafo sale de `GET /api/graph`; se pide al abrir el panel y se vuelve a pedir en cada `refreshSidebar()` (subidas, fusiones). Si el panel está cerrado no se pide ni se anima.
-  - El viaje es una lista de slugs en `localStorage` (`viaje`, máximo 60, sin repetir la nota actual): es de cada lector, no se guarda en el servidor. `views.note` llama a `setFocus(slug)` y el resto de las vistas a `setFocus(null)`.
-  - Dibujo: color por carpeta de primer nivel (gris las sueltas), la nota actual en violeta con halo, las visitadas con anillo y número del último paso, y el viaje como flechas curvas, más opacas cuanto más recientes. Local = nota actual, vecinas y notas del viaje.
-  - Las posiciones iniciales salen de un hash del slug, así el grafo no cambia de forma en cada recarga. La simulación es O(n²) por paso (~2 ms con 300 notas) y se detiene sola; si el vault crece mucho, ese es el lugar para optimizar.
+- **Cerebro** (`#brain` en `index.html`, sección «Cerebro» de `app.js`, `public/graph.js`):
+  - No pide nada al servidor: `views.note` llama a `setFocus({ slug, title, links })` con los enlaces ya resueltos que trae `GET /api/note`, y el resto de las vistas a `setFocus(null)`.
+  - La memoria (`localStorage` `cerebro-notas`: `{ slug: { title, links } }`) es de cada lector. Nodos = notas abiertas; uniones = pares de notas abiertas en que una enlaza a la otra, sin dirección. Reabrir una nota actualiza sus enlaces. Las notas que ya no están en `notes` no se dibujan.
+  - Una nota nueva aparece al lado de una vecina ya marcada o, si no tiene, de la nota anterior, creciendo con una onda; una unión nueva se dibuja creciendo desde la nota recién abierta. Al cargar la página no hay animación.
+  - Panel visible por defecto en pantallas anchas; se oculta con la × o la tecla G (queda en `localStorage` `cerebro`). ↺ borra la memoria y ⤢ encuadra todo.
+  - Dibujo: color por carpeta de primer nivel (gris las sueltas), la nota actual en violeta con halo, y la cámara la sigue hasta que el usuario mueve la vista. Clic abre, arrastre mueve, rueda acerca.
+  - La simulación es O(n²) por paso (~2 ms con 300 notas) y se detiene sola.
   - En el canvas los colores se leen de las variables CSS a través de un elemento sonda, porque `light-dark()` no se resuelve con `getPropertyValue`.
 - **Portada y carpetas**: las carpetas de primer nivel se muestran como tarjetas; `folderContents(ruta)` calcula subcarpetas y notas a partir de la lista `notes`.
 
