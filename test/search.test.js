@@ -39,3 +39,9 @@ test("el fragmento se centra en la coincidencia y se corta en palabras", () => {
   assert.ok(r.snippet.startsWith("… relleno") && r.snippet.endsWith("más …"), r.snippet);
   assert.deepEqual(hl(r), ["aguja"]);
 });
+
+test("si solo coincide el título, el fragmento es el comienzo de la nota, entero si es corto", () => {
+  const [r] = searchNotes([{ slug: "I", title: "Integral", content: "# Integral\nTeorema: $F(b)-F(a)$." }], "integral");
+  assert.equal(r.snippet, "Teorema: F(b)-F(a).");
+  assert.deepEqual(r.highlights, []);
+});

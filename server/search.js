@@ -31,7 +31,10 @@ const SNIPPET = 180; // caracteres aproximados de cada fragmento
 // todas las coincidencias dentro de él para resaltarlas.
 function snippetFor(text, folded, terms) {
   const first = Math.min(...terms.map((t) => folded.indexOf(t)).filter((i) => i >= 0));
-  if (!Number.isFinite(first)) return { snippet: text.slice(0, SNIPPET).replace(/\s\S*$/, "") + (text.length > SNIPPET ? " …" : ""), highlights: [] };
+  if (!Number.isFinite(first)) { // coincidió solo en el título o la ruta: el comienzo de la nota
+    if (text.length <= SNIPPET) return { snippet: text, highlights: [] };
+    return { snippet: `${text.slice(0, SNIPPET).replace(/\s\S*$/, "")} …`, highlights: [] };
+  }
   let start = Math.max(0, first - 60);
   if (start > 0) start = text.indexOf(" ", start) + 1 || start;
   let end = Math.min(text.length, start + SNIPPET);
