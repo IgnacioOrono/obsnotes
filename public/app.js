@@ -136,12 +136,14 @@ function buildTree(list) {
     for (const dir of parts.slice(0, -1)) node = node.dirs[dir] ??= { dirs: {}, files: [] };
     node.files.push(n);
   }
+  // Las notas sueltas van antes que las subcarpetas: así una nota índice o principal de una
+  // carpeta (el "(main)" o el "Índice") queda arriba de todo y no debajo de las carpetas.
   const render = (node, prefix) =>
-    `<ul>${Object.entries(node.dirs).map(([name, d]) => {
+    `<ul>${node.files.map((n) => `<li><a href="${noteHref(n.slug)}" data-slug="${esc(n.slug)}"><span class="name">${esc(n.slug.split("/").pop())}</span>${connBadge(n.connections)}</a></li>`).join("")}` +
+    Object.entries(node.dirs).map(([name, d]) => {
       const path = prefix + name;
       return `<li><details data-path="${esc(path)}"${openFolders.has(path) ? " open" : ""}><summary>${esc(name)}</summary>${render(d, `${path}/`)}</details></li>`;
-    }).join("")}` +
-    node.files.map((n) => `<li><a href="${noteHref(n.slug)}" data-slug="${esc(n.slug)}"><span class="name">${esc(n.slug.split("/").pop())}</span>${connBadge(n.connections)}</a></li>`).join("") +
+    }).join("") +
     `</ul>`;
   return render(root, "");
 }
@@ -296,8 +298,8 @@ const views = {
     main.innerHTML = `<div class="page">
       ${breadcrumbs(path.split("/").slice(0, -1))}
       <h1>${esc(path.split("/").pop())}</h1>
-      ${folders.length ? `<div class="folders">${folders.map(folderCard).join("")}</div>` : ""}
       ${files.length ? noteList(files) : ""}
+      ${folders.length ? `<div class="folders">${folders.map(folderCard).join("")}</div>` : ""}
     </div>`;
   },
 
