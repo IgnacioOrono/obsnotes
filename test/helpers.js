@@ -24,11 +24,14 @@ export async function startApp(t) {
     });
     return { status: res.status, body: await res.json().catch(() => null) };
   };
-  const upload = (files, folder) => {
-    const form = new FormData();
-    for (const [name, content] of Object.entries(files)) form.append("files", new Blob([content]), name);
-    if (folder) form.append("folder", folder);
-    return req("POST", "/api/upload", form);
+  // Escribe archivos en el vault temporal: { "Carpeta/Nota.md": "contenido", "img.png": bytes }.
+  const vaultDir = path.join(dir, "vault");
+  const write = async (files) => {
+    for (const [rel, content] of Object.entries(files)) {
+      const full = path.join(vaultDir, rel);
+      await fs.mkdir(path.dirname(full), { recursive: true });
+      await fs.writeFile(full, content);
+    }
   };
-  return { app, dir, base, req, upload };
+  return { app, dir, base, req, write };
 }

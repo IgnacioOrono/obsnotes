@@ -6,7 +6,7 @@ Guía para Claude Code (claude.ai/code) al trabajar en este repositorio. Está o
 
 Proyecto de práctica con agentes de IA: **ObsNotes**, un visor de los apuntes del dueño estilo Obsidian (cada materia es una carpeta de notas). Solo muestra los apuntes: no hay edición, propuestas, historial ni IA. (Las propuestas estilo Wikipedia con revisión de Claude y el resumen de IA existieron y se quitaron; están en la historia de git.)
 
-- El dueño sube notas `.md`, imágenes o carpetas enteras de Obsidian, o las copia en `vault/`.
+- La app es de solo lectura: el dueño pone sus apuntes (carpetas de Obsidian con `.md` e imágenes) en `vault/` por fuera de la app, y se ven al recargar, sin reiniciar. No hay ninguna ruta que escriba en disco. (Hubo subida de archivos y carpetas desde la UI; se quitó y está en la historia de git.)
 - Un panel lateral, el **Brain**, arma un grafo a medida que el lector abre notas, como la vista de grafo de Obsidian: cada nota abierta se marca como un nodo y, cuando dos notas abiertas se referencian con `[[...]]`, aparece la unión.
 - La interfaz y los mensajes de commit están en español rioplatense ("subí", "usá").
 
@@ -30,11 +30,11 @@ node --test --test-name-pattern="carpeta"   # tests que coincidan con un nombre
 | Archivo | Responsabilidad |
 |---|---|
 | `server/index.js` | Solo lee las variables de entorno y hace `listen`. |
-| `server/app.js` | `createApp({ vaultDir, logger })`: todas las rutas HTTP, la subida (multer), los estáticos y `/vendor/*`. |
+| `server/app.js` | `createApp({ vaultDir, logger })`: todas las rutas HTTP (solo lectura), los estáticos y `/vendor/*`. |
 | `server/vault.js` | Notas y adjuntos en disco. Funciones puras de rutas y enlaces: `normalizeSlug`, `normalizeAttachmentPath`, `extractLinks`, `extractEmbeds`, `resolveLink`, `resolveAttachment`, `countConnections`, `titleOf`. |
 | `server/search.js` | Búsqueda, pura y testeada: `fold` (sin tildes ni mayúsculas, mismo largo), `plainText` (markdown → texto) y `searchNotes`. |
-| `public/index.html` | Estructura fija: barra lateral, `<main>`, diálogo de carpeta y toast. |
-| `public/app.js` | SPA: router por hash, vistas, extensiones de `marked` para la sintaxis de Obsidian, subida de archivos y carpetas. |
+| `public/index.html` | Estructura fija: barra lateral (marca, búsqueda, árbol), `<main>` y el panel Brain. |
+| `public/app.js` | SPA: router por hash, vistas, extensiones de `marked` para la sintaxis de Obsidian, árbol de carpetas, búsqueda y Brain. |
 | `public/math.js` | Extensiones de `marked` para LaTeX. No usa el DOM, así que se testea en node. |
 | `public/graph.js` | El Brain: `rememberNote` y `brainGraph` (qué se abrió y qué uniones hay), `createSimulation` (fuerzas), todos sin DOM y testeados, y `mountGraph` (dibujo en `<canvas>` e interacción). |
 | `public/styles.css` | Todo el estilo. Colores en variables de `:root`. |
@@ -54,12 +54,7 @@ Todo está en `vault/` (en `.gitignore`). `data/` es de versiones anteriores y y
 | `GET /api/notes` | `[{ slug, title, connections }]` de todas las notas. `connections` = cuántas notas distintas están unidas a esta por un `[[enlace]]` en cualquier dirección (`countConnections` en `vault.js`, la misma idea que las uniones del Brain). |
 | `GET /api/note?slug=` | La nota (`slug`, `title`, `content`) con `links` (destino → slug o `null`), `embeds` (imagen → ruta o `null`) y `backlinks`. |
 | `GET /api/search?q=` | `[{ slug, title, snippet, highlights: [[inicio, fin]…] }]`. Todas las palabras tienen que aparecer (título, ruta o texto), sin importar tildes ni mayúsculas; primero las que coinciden en el título. El fragmento es texto plano, sin el título. |
-| `POST /api/upload` | Multipart `files` + `paths` (JSON con la ruta relativa de cada archivo, en el mismo orden) + `folder` opcional. Si el contenido es igual no la reescribe. Una imagen sin carpeta va a `adjuntos/`. |
 | `GET /files/<ruta>` | Sirve una imagen del vault. |
-
-## Flujos
-
-**Subida de carpetas** (frontend): pide el nombre con el que se guarda la carpeta (por defecto, el suyo) y sube en tandas de 40. Ignora `.obsidian`, y de otras carpetas ocultas como `.trash` solo rescata las imágenes, que van a `<carpeta>/adjuntos/`.
 
 ## Frontend (`public/app.js`)
 
@@ -95,11 +90,11 @@ Interfaz suave y redondeada, con el violeta de Obsidian como acento, pocas líne
 
 - **Rutas**: todo texto del usuario que se vuelve ruta pasa por `normalizeSlug` (notas) o `normalizeAttachmentPath` (imágenes), que comparten `safeParts`. Nunca armes rutas a mano.
 - **HTML**: todo lo generado desde markdown pasa por `DOMPurify`, y todo texto interpolado en plantillas, por `esc()`. La única excepción son las fórmulas: DOMPurify borra el `<semantics>`/`<annotation>` del MathML de KaTeX, así que la extensión deja un marcador `<span data-math="n">` y `renderMarkdown` lo reemplaza después de sanitizar. Es seguro solo porque KaTeX sin `trust` no genera enlaces ni HTML propio: no actives `trust`.
-- **Autenticación**: no hay. La única ruta que escribe es `POST /api/upload`; si la app se publica, ese es el punto a proteger.
+- **Solo lectura**: ninguna ruta escribe en el vault. Si algún día se agrega una, va a necesitar autenticación, porque hoy no hay.
 
 ## Tests
 
-- `node:test`, sin dependencias extra. `startApp(t)` (en `test/helpers.js`) levanta la app en un puerto libre con un vault temporal y da `req` y `upload`.
+- `node:test`, sin dependencias extra. `startApp(t)` (en `test/helpers.js`) levanta la app en un puerto libre con un vault temporal y da `req` y `write` (escribe archivos directo en ese vault).
 - El frontend no tiene tests de navegador: la lógica que valga la pena testear va en un módulo sin DOM, como `public/math.js`.
 
 ## Convenciones del repo

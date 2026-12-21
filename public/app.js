@@ -31,14 +31,6 @@ async function api(url, opts = {}) {
   return data;
 }
 
-function toast(msg) {
-  const t = $("#toast");
-  t.textContent = msg;
-  t.classList.add("show");
-  clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => t.classList.remove("show"), 3500);
-}
-
 const wikilinkHtml = (target, alias) => {
   const slug = currentLinks[target];
   const label = esc(alias || target);
@@ -218,152 +210,6 @@ addEventListener("keydown", (e) => {
   setBrainOpen($("#brain").hidden);
 });
 
-// ---------- Subida ----------
-const UPLOADABLE_RE = /\.(md|markdown|png|jpe?g|gif|webp|avif|bmp)$/i;
-const BATCH = 40; // archivos por petición: una carpeta grande se sube en tandas
-
-// items: [{ file, path? }]. path es la ruta relativa dentro del vault (solo al subir carpetas).
-async function sendFiles(items) {
-  const saved = [];
-  for (let i = 0; i < items.length; i += BATCH) {
-    const chunk = items.slice(i, i + BATCH);
-    const form = new FormData();
-    chunk.forEach(({ file }) => form.append("files", file, file.name));
-    form.append("paths", JSON.stringify(chunk.map(({ path }) => path ?? "")));
-    if (items.length > BATCH) toast(`Subiendo… ${Math.min(i + BATCH, items.length)} de ${items.length}`);
-    saved.push(...(await api("/api/upload", { method: "POST", body: form })).saved);
-  }
-  return saved;
-}
-
-function reportUpload(saved) {
-  const notesSaved = saved.filter((s) => s.kind === "note");
-  const images = saved.length - notesSaved.length;
-  toast([
-    notesSaved.length && `${notesSaved.length} nota(s)`,
-    images && `${images} imagen(es)`,
-  ].filter(Boolean).join(" y ") + " subida(s).");
-  return notesSaved;
-}
-
-async function uploadFiles(fileList) {
-  const files = [...fileList].filter((f) => UPLOADABLE_RE.test(f.name));
-  if (!files.length) return toast("Solo se aceptan notas .md e imágenes (png, jpg, gif, webp)");
-  try {
-    const saved = await sendFiles(files.map((file) => ({ file })));
-    await refreshSidebar();
-    const notesSaved = reportUpload(saved);
-    if (notesSaved.length === 1 && saved.length === 1) location.hash = noteHref(notesSaved[0].slug);
-    else route(); // la nota abierta puede tener imágenes nuevas
-  } catch (e) {
-    toast(`Error al subir: ${e.message}`);
-  }
-}
-
-// Ruta relativa de Obsidian -> ruta dentro de la carpeta subida, o null si se descarta.
-// .obsidian (configuración) se ignora. De otras carpetas ocultas como .trash solo se rescatan
-// las imágenes, a <carpeta>/adjuntos/: las notas de .trash están borradas.
-function folderPath(rest) {
-  const parts = rest.split("/");
-  const name = parts.at(-1);
-  if (!UPLOADABLE_RE.test(name) || parts.includes(".obsidian")) return null;
-  if (!parts.some((p) => p.startsWith("."))) return rest;
-  return IMAGE_RE.test(name) && !name.startsWith(".") ? `adjuntos/${name}` : null;
-}
-
-// entries: [{ file, path: "Carpeta/sub/nota.md" }], una o varias carpetas raíz.
-async function uploadFolders(entries) {
-  const roots = new Map();
-  for (const { file, path } of entries) {
-    const [root, ...rest] = path.split("/");
-    const rel = rest.length ? folderPath(rest.join("/")) : null;
-    if (!rel) continue;
-    if (!roots.has(root)) roots.set(root, []);
-    roots.get(root).push({ file, rel });
-  }
-  if (!roots.size) return toast("La carpeta no tiene notas .md ni imágenes");
-  let last;
-  for (const [root, items] of roots) {
-    const name = await askFolderName(root, items);
-    if (!name) continue;
-    try {
-      reportUpload(await sendFiles(items.map(({ file, rel }) => ({ file, path: `${name}/${rel}` }))));
-      last = name;
-    } catch (e) {
-      toast(`Error al subir «${name}»: ${e.message}`);
-    }
-  }
-  await refreshSidebar();
-  if (last) location.hash = folderHref(last);
-}
-
-// Pide el nombre con el que se guarda la carpeta (por defecto, el suyo).
-function askFolderName(root, items) {
-  const dialog = $("#folder-dialog");
-  const input = dialog.querySelector("input");
-  const notesCount = items.filter((i) => !IMAGE_RE.test(i.rel)).length;
-  dialog.querySelector(".count").textContent =
-    `${notesCount} nota(s) y ${items.length - notesCount} imagen(es) de «${root}».`;
-  input.value = root;
-  dialog.returnValue = "";
-  dialog.showModal();
-  input.select();
-  return new Promise((resolve) => {
-    dialog.addEventListener("close", () => {
-      const name = input.value.trim().replace(/[\\/]+/g, " ").trim();
-      resolve(dialog.returnValue === "ok" && name ? name : null);
-    }, { once: true });
-  });
-}
-
-// Recorre las carpetas soltadas con la API de entradas del navegador.
-async function readDropped(items) {
-  const out = [];
-  const readAll = (reader) => new Promise((resolve, reject) => {
-    const acc = [];
-    const next = () => reader.readEntries((batch) => (batch.length ? (acc.push(...batch), next()) : resolve(acc)), reject);
-    next();
-  });
-  async function walk(entry, prefix) {
-    const path = prefix ? `${prefix}/${entry.name}` : entry.name;
-    if (entry.isFile) out.push({ file: await new Promise((res, rej) => entry.file(res, rej)), path });
-    else if (entry.isDirectory && entry.name !== ".obsidian")
-      for (const child of await readAll(entry.createReader())) await walk(child, path);
-  }
-  const entries = [...items].map((i) => i.webkitGetAsEntry?.()).filter(Boolean);
-  const loose = [];
-  for (const e of entries) {
-    if (e.isDirectory) await walk(e, "");
-    else loose.push(await new Promise((res, rej) => e.file(res, rej)));
-  }
-  return { folders: out, loose };
-}
-
-$("#upload-btn").addEventListener("click", () => $("#file-input").click());
-$("#file-input").addEventListener("change", (e) => {
-  uploadFiles(e.target.files);
-  e.target.value = "";
-});
-$("#folder-btn").addEventListener("click", () => $("#folder-input").click());
-$("#folder-input").addEventListener("change", (e) => {
-  uploadFolders([...e.target.files].map((file) => ({ file, path: file.webkitRelativePath })));
-  e.target.value = "";
-});
-let dragDepth = 0;
-const hasFiles = (e) => e.dataTransfer?.types.includes("Files");
-addEventListener("dragenter", (e) => { if (hasFiles(e)) { dragDepth++; $("#drop-overlay").hidden = false; } });
-addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; $("#drop-overlay").hidden = true; } });
-addEventListener("dragover", (e) => { if (hasFiles(e)) e.preventDefault(); });
-addEventListener("drop", async (e) => {
-  if (!hasFiles(e)) return;
-  e.preventDefault();
-  dragDepth = 0;
-  $("#drop-overlay").hidden = true;
-  const { folders, loose } = await readDropped(e.dataTransfer.items);
-  if (loose.length) await uploadFiles(loose);
-  if (folders.length) await uploadFolders(folders);
-});
-
 // Busca mientras se escribe (con una pausa breve), con Enter al instante y Escape limpia.
 // Solo la primera búsqueda deja una entrada en el historial (así "atrás" vuelve a la nota);
 // las letras siguientes la reemplazan.
@@ -396,9 +242,7 @@ const views = {
       <h1>ObsNotes</h1>
       ${folders.length ? `<div class="folders">${folders.map(folderCard).join("")}</div>` : ""}
       ${files.length ? `<h2>${folders.length ? "Notas sueltas" : "Notas"}</h2>${noteList(files)}` : ""}
-      ${notes.length ? "" : `<p class="empty">Todavía no hay notas.</p>`}
-      <p class="hint">Subí una carpeta (por ejemplo, la de una materia) con <strong>Subir carpeta</strong> o arrastrándola a la ventana:
-      vas a poder elegir con qué nombre se guarda. También podés subir notas <code>.md</code> e imágenes sueltas.</p>
+      ${notes.length ? "" : `<p class="empty">Todavía no hay notas: copiá tus apuntes (carpetas con archivos <code>.md</code> e imágenes) en la carpeta <code>vault/</code> del proyecto.</p>`}
     </div>`;
   },
 

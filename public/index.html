@@ -17,12 +17,6 @@
   <aside class="sidebar">
     <a class="brand" href="#/">ObsNotes</a>
     <input id="search" type="search" placeholder="Buscar…" aria-label="Buscar notas" autocomplete="off">
-    <div class="actions">
-      <button id="folder-btn" type="button">Subir carpeta</button>
-      <button id="upload-btn" type="button" class="ghost">Archivos</button>
-    </div>
-    <input id="file-input" type="file" accept=".md,.markdown,text/markdown,.png,.jpg,.jpeg,.gif,.webp,.avif,.bmp" multiple hidden>
-    <input id="folder-input" type="file" webkitdirectory multiple hidden>
     <nav id="tree" aria-label="Notas"></nav>
   </aside>
 
@@ -47,18 +41,5 @@
     Brain
   </button>
 
-  <div id="drop-overlay" hidden><p>Soltá una carpeta, notas .md o imágenes para subirlas</p></div>
-  <dialog id="folder-dialog">
-    <form method="dialog">
-      <h2>Subir carpeta</h2>
-      <p class="count"></p>
-      <label>Nombre con el que se guarda<input type="text" required autocomplete="off"></label>
-      <div class="toolbar">
-        <button value="ok">Subir</button>
-        <button value="cancel" class="ghost" formnovalidate>Cancelar</button>
-      </div>
-    </form>
-  </dialog>
-  <output id="toast" aria-live="polite"></output>
 </body>
 </html>

@@ -120,23 +120,7 @@ export function createVault({ vaultDir }) {
     }
   }
 
-  async function writeNote(slug, content) {
-    const p = notePath(slug);
-    await fs.mkdir(path.dirname(p), { recursive: true });
-    await fs.writeFile(p, content, "utf8");
-    return readNote(slug);
-  }
-
   const listAttachments = () => walk(vaultDir, "", isImageName);
-
-  async function writeAttachment(rel, buffer) {
-    const p = inside(vaultDir, normalizeAttachmentPath(rel));
-    const prev = await fs.readFile(p).catch(() => null);
-    if (prev?.equals(buffer)) return { path: normalizeAttachmentPath(rel), unchanged: true };
-    await fs.mkdir(path.dirname(p), { recursive: true });
-    await fs.writeFile(p, buffer);
-    return { path: normalizeAttachmentPath(rel), replaced: Boolean(prev) };
-  }
 
   async function listNotes() {
     const slugs = (await walk(vaultDir)).sort((a, b) => a.localeCompare(b));
@@ -164,7 +148,7 @@ export function createVault({ vaultDir }) {
   }
 
   return {
-    readNote, writeNote, listNotes, listSlugs: () => walk(vaultDir), backlinks, search,
-    listAttachments, writeAttachment,
+    readNote, listNotes, listSlugs: () => walk(vaultDir), backlinks, search,
+    listAttachments,
   };
 }
