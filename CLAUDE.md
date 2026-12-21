@@ -25,7 +25,7 @@ No hay paso de build, ni bundler, ni linter configurado: el frontend es JS vanil
 
 ## Arquitectura
 
-Un solo proceso Express (`server/app.js`, que exporta `createApp`; `server/index.js` solo hace `listen`) sirve la API JSON en `/api/*` y los estáticos de `public/`. `marked`, `dompurify` y la fuente Nunito se sirven desde `node_modules` en `/vendor/*`, sin CDN.
+Un solo proceso Express (`server/app.js`, que exporta `createApp`; `server/index.js` solo hace `listen`) sirve la API JSON en `/api/*` y los estáticos de `public/`. `marked`, `dompurify`, `katex` y la fuente Nunito se sirven desde `node_modules` en `/vendor/*`, sin CDN.
 
 **Todo se guarda en archivos, sin base de datos** (`vault/` y `data/` están en `.gitignore`):
 - `vault/**/*.md`: los artículos, en markdown plano compatible con Obsidian. El *slug* es la ruta relativa sin `.md` (`Carpeta/Nota`). `normalizeSlug` en `server/vault.js` es el único punto que convierte texto del usuario en ruta de nota, y `normalizeAttachmentPath` hace lo mismo para imágenes (comparten `safeParts`): usalos siempre y no armes rutas a mano.
@@ -52,7 +52,8 @@ Un solo proceso Express (`server/app.js`, que exporta `createApp`; `server/index
 - Es una SPA con router por hash (`#/folder/<ruta>`, `#/note/<slug>`, `#/edit/<slug>`, `#/new`, `#/proposals`, `#/proposal/<id>`, `#/history/<slug>`, `#/revision/<slug>/<id>`).
 - La sintaxis de Obsidian son extensiones de `marked`, así que no se procesa dentro del código: `[[wikilinks]]`, `![[imagen.png|ancho]]`, `==resaltado==` y callouts `> [!tipo]` (plegables con `-`/`+`). Las imágenes se resuelven con el mapa `embeds` que devuelve `GET /api/note`, y las que faltan se muestran como aviso. `extractLinks` ignora las imágenes, así que no aparecen como artículos inexistentes. Los wikilinks se resuelven con el mapa `links` que devuelve el servidor: `resolveLink` hace coincidir la ruta exacta y después el nombre de archivo sin distinguir mayúsculas, como Obsidian. Los enlaces inexistentes se muestran en rojo y llevan a proponer el artículo.
 - Las carpetas no se guardan aparte: salen de los slugs. La portada muestra las carpetas de primer nivel como tarjetas (cada materia, por ejemplo) y `#/folder/<ruta>` muestra sus subcarpetas y notas (`folderContents`).
-- Todo HTML generado desde markdown pasa por `DOMPurify`, y el texto interpolado, por `esc()`.
+- Las fórmulas LaTeX (`$$…$$` en bloque o dentro de un párrafo, `$…$` en línea) son extensiones de `marked` en `public/math.js`, que no depende del navegador y se testea con KaTeX real (`test/math.test.js`). `$…$` no se activa con espacio tras el primer `$` ni dígito tras el último, para que los montos (`$5 y $10`) no cuenten como fórmula; `\$` es un dólar literal.
+- Todo HTML generado desde markdown pasa por `DOMPurify`, y el texto interpolado, por `esc()`. La excepción son las fórmulas: DOMPurify borra el `<semantics>`/`<annotation>` del MathML de KaTeX, así que la extensión deja un marcador `<span data-math="n">` y `renderMarkdown` lo reemplaza después de sanitizar. Es seguro porque KaTeX sin `trust` no genera enlaces ni HTML propio; no actives `trust`.
 
 ## Tests
 

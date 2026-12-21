@@ -1,5 +1,7 @@
 import { marked } from "/vendor/marked/marked.esm.js";
 import DOMPurify from "/vendor/dompurify/purify.es.mjs";
+import katex from "/vendor/katex/katex.mjs";
+import { mathExtensions } from "/math.js";
 
 const $ = (sel) => document.querySelector(sel);
 const main = $("#main");
@@ -43,9 +45,18 @@ const wikilinkHtml = (target, alias) => {
     : `<a class="wikilink missing" href="#/new?slug=${enc(target)}" title="No existe: crear artículo">${label}</a>`;
 };
 
+// Fórmulas: KaTeX genera MathML con <semantics>/<annotation>, que DOMPurify elimina. Por eso la
+// extensión deja un marcador y la fórmula se inserta después de sanitizar. Es seguro porque
+// KaTeX, sin la opción trust, no genera enlaces ni HTML arbitrario (\href, \htmlClass…).
+let mathOut = [];
+const renderMath = (tex, displayMode) => {
+  mathOut.push(katex.renderToString(tex, { displayMode, throwOnError: false, output: "htmlAndMathml" }));
+  return `<span data-math="${mathOut.length - 1}"></span>`;
+};
+
 // Sintaxis de Obsidian como extensiones de marked, así no se procesa dentro del código.
 marked.use({
-  extensions: [{
+  extensions: [...mathExtensions(renderMath), {
     // ![[imagen.png]], ![[imagen.png|300]] (ancho) o ![[imagen.png|texto alternativo]]; ![[Nota]] queda como enlace.
     name: "embed",
     level: "inline",
@@ -107,7 +118,11 @@ marked.use({
   }],
 });
 
-const renderMarkdown = (md) => DOMPurify.sanitize(marked.parse(md));
+function renderMarkdown(md, { inline = false } = {}) {
+  mathOut = [];
+  const html = DOMPurify.sanitize(inline ? marked.parseInline(md) : marked.parse(md));
+  return html.replace(/<span data-math="(\d+)"><\/span>/g, (_, i) => mathOut[i] ?? "");
+}
 
 // ---------- Barra lateral ----------
 function buildTree(list) {

@@ -123,6 +123,11 @@ main { padding: 48px clamp(20px, 6vw, 80px); outline: none; }
 .prose th { background: var(--panel); font-weight: 750; }
 .prose img { max-width: 100%; height: auto; border-radius: var(--radius); }
 .prose mark { background: light-dark(#f3e8a4, #5a4a12); color: inherit; padding: 0 .15em; border-radius: 3px; }
+/* Fórmulas: las largas se desplazan en lugar de romper la columna estrecha. */
+.katex { font-size: 1.12em; }
+.math-block, .katex-display { overflow-x: auto; overflow-y: hidden; }
+.math-block > .katex-display { margin: 1em 0; padding: .2em 0; }
+.katex-error { color: var(--missing) !important; font: .86em var(--mono); white-space: pre-wrap; }
 .embed-missing {
   display: inline-block; font-size: 13px; color: var(--missing);
   border: 1px dashed currentColor; border-radius: 6px; padding: 2px 8px;

@@ -212,6 +212,7 @@ export function createApp({
 
   app.use("/vendor/marked", express.static(path.join(root, "node_modules/marked/lib")));
   app.use("/vendor/dompurify", express.static(path.join(root, "node_modules/dompurify/dist")));
+  app.use("/vendor/katex", express.static(path.join(root, "node_modules/katex/dist")));
   app.use("/vendor/nunito", express.static(path.join(root, "node_modules/@fontsource-variable/nunito")));
   app.use(express.static(path.join(root, "public")));
 
