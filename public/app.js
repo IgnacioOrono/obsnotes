@@ -158,10 +158,11 @@ function markCurrent() {
   });
 }
 
-// ---------- Cerebro ----------
+// ---------- Brain ----------
 // Cada nota que se abre se marca como un nodo y se recuerdan sus enlaces; cuando dos notas
 // abiertas se referencian, aparece la unión. Vive en este navegador (localStorage): es de
 // cada lector, no del servidor.
+// Las claves de localStorage conservan el nombre viejo ("cerebro") para no perder lo ya marcado.
 const MEMORY_KEY = "cerebro-notas";
 let memory = {};
 try {
@@ -204,13 +205,13 @@ $("#brain-toggle").addEventListener("click", () => setBrainOpen(true));
 $("#brain-close").addEventListener("click", () => setBrainOpen(false));
 $("#brain-fit").addEventListener("click", () => brain.fit());
 $("#brain-reset").addEventListener("click", () => {
-  if (!confirm("¿Borrar el cerebro y empezar de nuevo?")) return;
+  if (!confirm("¿Borrar el Brain y empezar de nuevo?")) return;
   memory = {};
   localStorage.removeItem(MEMORY_KEY);
   brain.setData(brainData());
   route(); // si hay una nota abierta, vuelve a marcarse como primer nodo
 });
-// G muestra u oculta el cerebro, salvo mientras se escribe.
+// G muestra u oculta el Brain, salvo mientras se escribe.
 addEventListener("keydown", (e) => {
   if (e.key.toLowerCase() !== "g" || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.target.closest?.("input, textarea, select, [contenteditable]")) return;
@@ -392,7 +393,7 @@ const views = {
   async home() {
     const { folders, files } = folderContents("");
     main.innerHTML = `<div class="page">
-      <h1>Bóveda</h1>
+      <h1>ObsNotes</h1>
       ${folders.length ? `<div class="folders">${folders.map(folderCard).join("")}</div>` : ""}
       ${files.length ? `<h2>${folders.length ? "Notas sueltas" : "Notas"}</h2>${noteList(files)}` : ""}
       ${notes.length ? "" : `<p class="empty">Todavía no hay notas.</p>`}
@@ -425,7 +426,7 @@ const views = {
       <p class="sub">${results.length ? `${results.length} nota${results.length === 1 ? "" : "s"} con` : "Ninguna nota tiene"} “${esc(q)}”</p>
       ${results.length ? `<ul class="results">${results.map((r) => `<li>
         <a href="${noteHref(r.slug)}">${esc(r.title)}</a>${connBadge(connections.get(r.slug))}
-        <span class="where">${esc(r.slug.split("/").slice(0, -1).join(" / ") || "Bóveda")}</span>
+        <span class="where">${esc(r.slug.split("/").slice(0, -1).join(" / ") || "ObsNotes")}</span>
         ${r.snippet ? `<p>${highlight(r.snippet, r.highlights)}</p>` : ""}</li>`).join("")}</ul>` : ""}</div>`;
   },
 
@@ -486,11 +487,11 @@ const folderCard = (f) => `<a class="folder-card" href="${folderHref(f.path)}">
 const noteList = (list) => `<ul class="list">${list.map((n) =>
   `<li><a href="${noteHref(n.slug)}">${esc(n.title)}</a>${connBadge(n.connections)}</li>`).join("")}</ul>`;
 
-// Migas de pan con enlace a cada carpeta: Bóveda / Sistemas Operativos / Unidad 2
+// Migas de pan con enlace a cada carpeta: ObsNotes / Sistemas Operativos / Unidad 2
 function breadcrumbs(parts) {
   if (!parts.length) return "";
   const links = parts.map((name, i) => `<a href="${folderHref(parts.slice(0, i + 1).join("/"))}">${esc(name)}</a>`);
-  return `<div class="breadcrumbs"><a href="#/">Bóveda</a> / ${links.join(" / ")}</div>`;
+  return `<div class="breadcrumbs"><a href="#/">ObsNotes</a> / ${links.join(" / ")}</div>`;
 }
 
 // ---------- Router ----------

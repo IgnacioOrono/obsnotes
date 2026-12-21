@@ -1,13 +1,13 @@
-# CLAUDE.md
+# CLAUDE.md — ObsNotes
 
 Guía para Claude Code (claude.ai/code) al trabajar en este repositorio. Está ordenada de lo general a lo particular: qué es, cómo se corre, dónde está cada cosa y qué reglas no hay que romper.
 
 ## Qué es
 
-Proyecto de práctica con agentes de IA: un visor de los apuntes del dueño, estilo Obsidian (cada materia es una carpeta de notas). Solo muestra los apuntes: no hay edición, propuestas, historial ni IA. (Las propuestas estilo Wikipedia con revisión de Claude y el resumen de IA existieron y se quitaron; están en la historia de git.)
+Proyecto de práctica con agentes de IA: **ObsNotes**, un visor de los apuntes del dueño estilo Obsidian (cada materia es una carpeta de notas). Solo muestra los apuntes: no hay edición, propuestas, historial ni IA. (Las propuestas estilo Wikipedia con revisión de Claude y el resumen de IA existieron y se quitaron; están en la historia de git.)
 
 - El dueño sube notas `.md`, imágenes o carpetas enteras de Obsidian, o las copia en `vault/`.
-- Un panel lateral, el **cerebro**, arma un grafo a medida que el lector abre notas, como la vista de grafo de Obsidian: cada nota abierta se marca como un nodo y, cuando dos notas abiertas se referencian con `[[...]]`, aparece la unión.
+- Un panel lateral, el **Brain**, arma un grafo a medida que el lector abre notas, como la vista de grafo de Obsidian: cada nota abierta se marca como un nodo y, cuando dos notas abiertas se referencian con `[[...]]`, aparece la unión.
 - La interfaz y los mensajes de commit están en español rioplatense ("subí", "usá").
 
 ## Comandos
@@ -36,7 +36,7 @@ node --test --test-name-pattern="carpeta"   # tests que coincidan con un nombre
 | `public/index.html` | Estructura fija: barra lateral, `<main>`, diálogo de carpeta y toast. |
 | `public/app.js` | SPA: router por hash, vistas, extensiones de `marked` para la sintaxis de Obsidian, subida de archivos y carpetas. |
 | `public/math.js` | Extensiones de `marked` para LaTeX. No usa el DOM, así que se testea en node. |
-| `public/graph.js` | El cerebro: `rememberNote` y `brainGraph` (qué se abrió y qué uniones hay), `createSimulation` (fuerzas), todos sin DOM y testeados, y `mountGraph` (dibujo en `<canvas>` e interacción). |
+| `public/graph.js` | El Brain: `rememberNote` y `brainGraph` (qué se abrió y qué uniones hay), `createSimulation` (fuerzas), todos sin DOM y testeados, y `mountGraph` (dibujo en `<canvas>` e interacción). |
 | `public/styles.css` | Todo el estilo. Colores en variables de `:root`. |
 | `test/` | `api.test.js` (HTTP de punta a punta), `vault.test.js`, `search.test.js`, `math.test.js`, `graph.test.js`; `helpers.js` trae `startApp`. |
 
@@ -51,7 +51,7 @@ Todo está en `vault/` (en `.gitignore`). `data/` es de versiones anteriores y y
 
 | Ruta | Qué hace |
 |---|---|
-| `GET /api/notes` | `[{ slug, title, connections }]` de todas las notas. `connections` = cuántas notas distintas están unidas a esta por un `[[enlace]]` en cualquier dirección (`countConnections` en `vault.js`, la misma idea que las uniones del cerebro). |
+| `GET /api/notes` | `[{ slug, title, connections }]` de todas las notas. `connections` = cuántas notas distintas están unidas a esta por un `[[enlace]]` en cualquier dirección (`countConnections` en `vault.js`, la misma idea que las uniones del Brain). |
 | `GET /api/note?slug=` | La nota (`slug`, `title`, `content`) con `links` (destino → slug o `null`), `embeds` (imagen → ruta o `null`) y `backlinks`. |
 | `GET /api/search?q=` | `[{ slug, title, snippet, highlights: [[inicio, fin]…] }]`. Todas las palabras tienen que aparecer (título, ruta o texto), sin importar tildes ni mayúsculas; primero las que coinciden en el título. El fragmento es texto plano, sin el título. |
 | `POST /api/upload` | Multipart `files` + `paths` (JSON con la ruta relativa de cada archivo, en el mismo orden) + `folder` opcional. Si el contenido es igual no la reescribe. Una imagen sin carpeta va a `adjuntos/`. |
@@ -69,11 +69,11 @@ Todo está en `vault/` (en `.gitignore`). `data/` es de versiones anteriores y y
   - `![[imagen.png|ancho]]`: se resuelve por nombre de archivo en cualquier carpeta con el mapa `embeds` (`currentEmbeds`); si falta se muestra un aviso. `extractLinks` ignora las imágenes.
   - `==resaltado==` y callouts `> [!tipo]` (plegables con `-`/`+`).
   - Fórmulas (`public/math.js`): `$$…$$` en bloque o dentro de un párrafo y `$…$` en línea. `$…$` no se activa con espacio tras el primer `$` ni con un dígito tras el último, para que `$5 y $10` siga siendo texto; `\$` es un dólar literal.
-- **Cerebro** (`#brain` en `index.html`, sección «Cerebro» de `app.js`, `public/graph.js`):
+- **Brain** (`#brain` en `index.html`, sección «Brain» de `app.js`, `public/graph.js`):
   - No pide nada al servidor: `views.note` llama a `setFocus({ slug, title, links })` con los enlaces ya resueltos que trae `GET /api/note`, y el resto de las vistas a `setFocus(null)`.
   - La memoria (`localStorage` `cerebro-notas`: `{ slug: { title, links } }`) es de cada lector. Nodos = notas abiertas; uniones = pares de notas abiertas en que una enlaza a la otra, sin dirección. Reabrir una nota actualiza sus enlaces. Las notas que ya no están en `notes` no se dibujan.
   - Una nota nueva aparece al lado de una vecina ya marcada o, si no tiene, de la nota anterior, creciendo con una onda; una unión nueva se dibuja creciendo desde la nota recién abierta. Al cargar la página no hay animación.
-  - Panel visible por defecto en pantallas anchas; se oculta con la × o la tecla G (queda en `localStorage` `cerebro`). ↺ borra la memoria y ⤢ encuadra todo.
+  - Panel visible por defecto en pantallas anchas; se oculta con la × o la tecla G (queda en `localStorage` `cerebro`; las claves conservan el nombre viejo para no perder lo marcado). ↺ borra la memoria y ⤢ encuadra todo.
   - Dibujo: color por carpeta de primer nivel (gris las sueltas), la nota actual en violeta con halo, y la cámara la sigue hasta que el usuario mueve la vista. Clic abre, arrastre mueve, rueda acerca.
   - La simulación es O(n²) por paso (~2 ms con 300 notas) y se detiene sola.
   - En el canvas los colores se leen de las variables CSS a través de un elemento sonda, porque `light-dark()` no se resuelve con `getPropertyValue`.

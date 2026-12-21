@@ -1,5 +1,5 @@
 {
-  "name": "fproy",
+  "name": "obsnotes",
   "version": "1.0.0",
   "description": "Wiki estilo Obsidian con propuestas de edición estilo Wikipedia y resúmenes generados por Claude",
   "main": "server/index.js",

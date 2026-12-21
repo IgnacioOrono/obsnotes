@@ -62,7 +62,7 @@ export function resolveAttachment(target, paths) {
 
 // Conexiones de cada nota: cuántas notas distintas están unidas a ella por un [[enlace]] en
 // cualquier dirección (la enlaza o la enlazan), sin contarse a sí misma ni enlaces rotos.
-// Es lo mismo que las uniones del cerebro, pero sobre todo el vault.
+// Es lo mismo que las uniones del Brain, pero sobre todo el vault.
 export function countConnections(notes) {
   const slugs = notes.map((n) => n.slug);
   const neighbors = new Map(slugs.map((s) => [s, new Set()]));

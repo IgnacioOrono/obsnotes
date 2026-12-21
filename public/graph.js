@@ -1,4 +1,4 @@
-// El "cerebro": un grafo que se arma a medida que el lector abre notas, como la vista de grafo
+// El Brain: un grafo que se arma a medida que el lector abre notas, como la vista de grafo
 // de Obsidian. Cada nota abierta se marca como un nodo, y cuando dos notas abiertas se
 // referencian con [[...]] aparece la unión entre ellas.
 // rememberNote, brainGraph y createSimulation no usan el DOM, así que se testean en node;

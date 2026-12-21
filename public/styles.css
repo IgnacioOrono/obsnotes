@@ -223,7 +223,7 @@ details.callout > summary { cursor: pointer; }
 #toast.show { opacity: 1; }
 .empty { color: var(--muted); }
 
-/* Cerebro: panel a la derecha con el grafo de las notas abiertas */
+/* Brain: panel a la derecha con el grafo de las notas abiertas */
 body.brain-open { grid-template-columns: 280px minmax(0, 1fr) var(--brain-w); }
 .brain {
   position: sticky; top: 0; height: 100vh;
