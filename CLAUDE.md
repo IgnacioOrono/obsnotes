@@ -101,7 +101,13 @@ node --test --test-name-pattern="conflicto"   # tests que coincidan con un nombr
 
 ## Estilo visual
 
-Suave y redondeado, con el violeta de Obsidian como acento, esquinas redondeadas, pocas líneas divisorias y columna estrecha. Los colores son variables CSS en `:root` de `public/styles.css`, con `light-dark()` para el modo oscuro: no uses colores sueltos, agregá una variable. La tipografía es Nunito (variable, en `/vendor/nunito`).
+Interfaz suave y redondeada, con el violeta de Obsidian como acento, pocas líneas divisorias y columna estrecha; el texto de las notas se lee como un artículo científico.
+
+- **Colores**: variables CSS en `:root` de `public/styles.css`, con `light-dark()` para el modo oscuro. No uses colores sueltos: agregá una variable.
+- **Tipografía** (variables, servidas desde `node_modules/@fontsource-variable` en `/vendor/fonts/<nombre>`):
+  - `--font-text`: STIX Two Text, solo para `.prose` (el cuerpo de las notas), a 18,5 px con guiones automáticos. Es la tipografía de las publicaciones técnicas y combina con las fórmulas de KaTeX.
+  - `--font` / `--font-ui`: IBM Plex Sans, para títulos, tablas, títulos de callouts y toda la interfaz. Llega hasta peso 700: no uses 750 u 800.
+  - `--mono`: JetBrains Mono, para código, el editor y los diffs.
 
 ## Reglas que no hay que romper
 

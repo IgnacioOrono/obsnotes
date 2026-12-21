@@ -16,9 +16,13 @@
   --graph-edge: light-dark(#d9d4e6, #403c4d);
   --brain-w: 360px;
   --radius: 12px;
-  --font: "Nunito Variable", "Nunito", ui-rounded, system-ui, sans-serif;
+  /* Tipografía de publicación científica: STIX Two (la de las revistas técnicas, combina con
+     las fórmulas de KaTeX) para el texto de las notas, IBM Plex Sans para títulos e interfaz
+     y JetBrains Mono para el código. Las tres se sirven desde node_modules en /vendor/fonts. */
+  --font-text: "STIX Two Text Variable", "STIX Two Text", Cambria, Georgia, serif;
+  --font: "IBM Plex Sans Variable", "IBM Plex Sans", system-ui, sans-serif;
   --font-ui: var(--font);
-  --mono: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+  --mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
 }
 
 * { box-sizing: border-box; }
@@ -29,7 +33,7 @@ body {
   min-height: 100vh;
   background: var(--bg);
   color: var(--text);
-  font: 16.5px/1.7 var(--font);
+  font: 15.5px/1.6 var(--font);
   font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
 }
@@ -62,7 +66,7 @@ button:disabled { opacity: .5; cursor: default; }
   border-right: 1px solid var(--border);
   overflow: auto;
 }
-.brand { font: 800 21px var(--font); color: var(--accent); letter-spacing: -.01em; }
+.brand { font: 700 20px var(--font); color: var(--accent); letter-spacing: -.02em; }
 .brand:hover { text-decoration: none; }
 .actions { display: flex; gap: 6px; flex-wrap: wrap; }
 input[type="search"], input[type="text"], textarea {
@@ -99,24 +103,33 @@ main { padding: 48px clamp(20px, 6vw, 80px); outline: none; }
 .linkbtn { background: none; border: 0; color: var(--accent); padding: 0; font-size: 12px; font-weight: 700; }
 .linkbtn:hover { background: none; color: var(--accent-strong); text-decoration: underline; }
 
-.prose h1, .prose h2, .prose h3, .prose h4, .page > h1 { font-family: var(--font); font-weight: 800; line-height: 1.25; letter-spacing: -.015em; }
-.prose h1, .page > h1 { font-size: 2.2rem; margin: 0 0 .6em; }
-.prose h2 { font-size: 1.5rem; font-weight: 750; margin: 1.8em 0 .5em; }
-.prose h3 { font-size: 1.2rem; font-weight: 750; margin: 1.5em 0 .4em; color: var(--accent-strong); }
-.prose code { font: .86em var(--mono); background: var(--panel); color: var(--accent-strong); padding: .12em .4em; border-radius: 6px; }
+/* Texto de las notas en serif, como un artículo: más grande, con guiones y números alineados. */
+.prose {
+  font: 18.5px/1.62 var(--font-text);
+  hyphens: auto; -webkit-hyphens: auto;
+  font-variant-numeric: lining-nums;
+  text-wrap: pretty;
+}
+.prose h1, .prose h2, .prose h3, .prose h4, .page > h1 { font-family: var(--font); font-weight: 600; line-height: 1.2; letter-spacing: -.02em; hyphens: manual; text-wrap: balance; }
+.prose h1, .page > h1 { font-size: 2.1rem; font-weight: 650; margin: 0 0 .6em; }
+.prose h2 { font-size: 1.45rem; margin: 1.8em 0 .5em; }
+.prose h3 { font-size: 1.15rem; margin: 1.5em 0 .4em; color: var(--accent-strong); }
+.prose h4 { font-size: 1rem; text-transform: none; color: var(--muted); }
+.prose :is(table, .callout-title, figcaption) { font-family: var(--font); }
+.prose code { font: .8em var(--mono); background: var(--panel); color: var(--accent-strong); padding: .12em .4em; border-radius: 6px; }
 .prose pre { background: var(--panel); border-radius: var(--radius); padding: 14px 18px; overflow: auto; }
 .prose pre code { background: none; padding: 0; color: var(--text); }
 .prose blockquote { margin: 1em 0; padding: .3em 1.1em; border-left: 3px solid var(--accent-soft); color: var(--muted); border-radius: 2px; }
-.prose strong { font-weight: 750; }
+.prose strong { font-weight: 650; }
 .prose hr { border: 0; height: 1px; background: var(--border); margin: 2em 0; }
 .prose table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 15px; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
 .prose th, .prose td { border-top: 1px solid var(--border); padding: 7px 12px; text-align: left; }
 .prose tr:first-child > * { border-top: 0; }
-.prose th { background: var(--panel); font-weight: 750; }
+.prose th { background: var(--panel); font-weight: 600; }
 .prose img { max-width: 100%; height: auto; border-radius: var(--radius); }
 .prose mark { background: light-dark(#f3e8a4, #5a4a12); color: inherit; padding: 0 .15em; border-radius: 3px; }
 /* Fórmulas: las largas se desplazan en lugar de romper la columna estrecha. */
-.katex { font-size: 1.12em; }
+.katex { font-size: 1.08em; }
 .math-block, .katex-display { overflow-x: auto; overflow-y: hidden; }
 .math-block > .katex-display { margin: 1em 0; padding: .2em 0; }
 .katex-error { color: var(--missing) !important; font: .86em var(--mono); white-space: pre-wrap; }
@@ -132,7 +145,7 @@ main { padding: 48px clamp(20px, 6vw, 80px); outline: none; }
   border-radius: var(--radius);
   background: color-mix(in srgb, var(--c) 9%, var(--bg));
 }
-.callout-title { font-weight: 750; color: var(--c); }
+.callout-title { font-weight: 600; color: var(--c); }
 details.callout > summary { cursor: pointer; }
 .callout-body > :first-child { margin-top: .4em; }
 .callout-body > :last-child { margin-bottom: 0; }
@@ -145,7 +158,7 @@ details.callout > summary { cursor: pointer; }
 a.wikilink.missing { color: var(--missing); }
 
 .backlinks { margin-top: 48px; padding: 14px 20px; background: var(--panel); border-radius: 16px; font-size: 14px; }
-.backlinks h2 { font: 750 14px var(--font); color: var(--muted); margin: 0 0 4px; }
+.backlinks h2 { font: 600 14px var(--font); color: var(--muted); margin: 0 0 4px; }
 .backlinks ul { margin: 0; padding-left: 18px; }
 
 /* Portada y carpetas */
@@ -163,10 +176,10 @@ a.wikilink.missing { color: var(--missing); }
   -webkit-mask: linear-gradient(#000 0 0) 0 0 / 45% 5px no-repeat, linear-gradient(#000 0 0) 0 4px / 100% calc(100% - 4px) no-repeat;
 }
 .folder-card:hover { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 35%, transparent); text-decoration: none; transform: translateY(-1px); }
-.folder-name { font-weight: 800; font-size: 1.08rem; line-height: 1.3; }
+.folder-name { font-weight: 700; font-size: 1.08rem; line-height: 1.3; }
 .folder-card .sub { font-size: 13px; color: var(--muted); }
 .hint { font-size: 14px; color: var(--muted); margin-top: 40px; }
-.page > h2 { font-weight: 750; font-size: 1.25rem; margin: 0 0 12px; }
+.page > h2 { font-weight: 600; font-size: 1.25rem; margin: 0 0 12px; }
 
 #folder-dialog {
   border: 0; border-radius: 20px; padding: 22px 24px 8px; width: min(420px, 90vw);
@@ -174,7 +187,7 @@ a.wikilink.missing { color: var(--missing); }
   box-shadow: 0 20px 60px rgb(20 10 40 / .25);
 }
 #folder-dialog::backdrop { background: rgb(20 10 40 / .35); }
-#folder-dialog h2 { margin: 0 0 4px; font-size: 1.25rem; font-weight: 800; }
+#folder-dialog h2 { margin: 0 0 4px; font-size: 1.25rem; font-weight: 700; }
 #folder-dialog .count { margin: 0 0 14px; color: var(--muted); font-size: 14px; }
 #folder-dialog label { display: grid; gap: 6px; font-size: 13px; font-weight: 650; color: var(--muted); margin-bottom: 18px; }
 
@@ -212,7 +225,7 @@ form.editor textarea { min-height: 55vh; font: 14px/1.55 var(--mono); resize: ve
   position: fixed; inset: 0; display: grid; place-items: center;
   background: color-mix(in srgb, var(--bg) 85%, transparent);
   border: 3px dashed var(--accent); border-radius: 24px; margin: 12px;
-  font: 750 1.4rem var(--font); color: var(--accent);
+  font: 600 1.4rem var(--font); color: var(--accent);
   z-index: 10;
 }
 #drop-overlay[hidden] { display: none; }
@@ -237,7 +250,7 @@ body.brain-open { grid-template-columns: 280px minmax(0, 1fr) var(--brain-w); }
 }
 .brain[hidden] { display: none; }
 .brain-head { display: flex; align-items: center; gap: 8px; }
-.brain-head h2 { margin: 0 auto 0 0; font-size: 15px; font-weight: 750; letter-spacing: .01em; }
+.brain-head h2 { margin: 0 auto 0 0; font-size: 15px; font-weight: 600; letter-spacing: .01em; }
 .seg { display: inline-flex; background: var(--bg); border-radius: 999px; padding: 2px; }
 .seg button { background: transparent; border: 0; color: var(--muted); padding: 3px 11px; font-size: 12.5px; }
 .seg button:hover { background: var(--accent-soft); color: var(--accent-strong); }
@@ -254,7 +267,7 @@ button.icon:hover { background: var(--accent-soft); color: var(--accent-strong);
 }
 .brain-tip { margin: -4px 0 0; font-size: 11.5px; color: var(--muted); text-align: center; }
 .journey-head { display: flex; align-items: baseline; justify-content: space-between; }
-.journey h3 { margin: 0; font-size: 13px; font-weight: 750; color: var(--muted); }
+.journey h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--muted); }
 #journey-list {
   margin: 6px 0 0; padding: 0 0 0 2.2em; max-height: 26vh; overflow: auto;
   font-size: 13.5px; line-height: 1.5;
