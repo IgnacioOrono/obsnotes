@@ -2,6 +2,7 @@ import { marked } from "/vendor/marked/marked.esm.js";
 import DOMPurify from "/vendor/dompurify/purify.es.mjs";
 import katex from "/vendor/katex/katex.mjs";
 import { mathExtensions } from "/math.js";
+import { mountGraph, addStep } from "/graph.js";
 
 const $ = (sel) => document.querySelector(sel);
 const main = $("#main");
@@ -145,6 +146,9 @@ function buildTree(list) {
 
 async function refreshSidebar() {
   notes = await api("/api/notes");
+  graphLoaded = false;
+  if (!$("#brain").hidden) loadGraph();
+  renderJourney();
   $("#tree").innerHTML = notes.length ? buildTree(notes) : `<p class="empty">Todavía no hay notas.</p>`;
   const open = await api("/api/proposals?status=open");
   const badge = $("#pending-count");
@@ -160,6 +164,85 @@ function markCurrent() {
     else a.removeAttribute("aria-current");
   });
 }
+
+// ---------- Cerebro y viaje ----------
+// El viaje es la lista de notas que se fueron abriendo, en orden. Vive en este navegador
+// (localStorage), no en el servidor: es de cada lector.
+const JOURNEY_KEY = "viaje";
+let journey = [];
+try {
+  journey = JSON.parse(localStorage.getItem(JOURNEY_KEY) || "[]").filter((s) => typeof s === "string");
+} catch { /* viaje corrupto: se empieza de cero */ }
+let focusSlug = null;
+let graphLoaded = false;
+
+const brain = mountGraph($("#brain-canvas"), { onOpen: (slug) => { location.hash = noteHref(slug); } });
+
+async function loadGraph() {
+  try {
+    brain.setData(await api("/api/graph"));
+    graphLoaded = true;
+    $("#brain-legend").innerHTML = brain.groups.length > 1 ? brain.groups.map((g) =>
+      `<li><span class="dot" style="background:${brain.groupColor(g)}"></span>${esc(g || "Sueltas")}</li>`).join("") : "";
+  } catch (e) {
+    toast(`No se pudo cargar el cerebro: ${e.message}`);
+  }
+}
+
+// slug: la nota abierta, o null si la vista no es una nota.
+function setFocus(slug) {
+  focusSlug = slug;
+  if (slug) {
+    journey = addStep(journey, slug);
+    localStorage.setItem(JOURNEY_KEY, JSON.stringify(journey));
+  }
+  brain.setFocus(slug, journey);
+  renderJourney();
+}
+
+const JOURNEY_SHOWN = 12;
+function renderJourney() {
+  const titles = new Map(notes.map((n) => [n.slug, n.title]));
+  const offset = Math.max(0, journey.length - JOURNEY_SHOWN);
+  $("#journey-list").innerHTML = journey.length
+    ? journey.slice(offset).map((s, i) => `<li value="${offset + i + 1}"${s === focusSlug && offset + i === journey.length - 1 ? ' aria-current="step"' : ""}>
+        <a href="${noteHref(s)}" title="${esc(s)}">${esc(titles.get(s) ?? s.split("/").pop())}</a></li>`).join("")
+    : `<li class="empty">Abrí una nota y el recorrido se va a dibujar acá.</li>`;
+  $("#journey-reset").hidden = !journey.length;
+}
+
+function setBrainOpen(open) {
+  localStorage.setItem("cerebro", open ? "1" : "0");
+  $("#brain").hidden = !open;
+  document.body.classList.toggle("brain-open", open);
+  $("#brain-toggle").hidden = open;
+  $("#brain-toggle").setAttribute("aria-pressed", String(open));
+  brain.setVisible(open);
+  if (open && !graphLoaded) loadGraph();
+}
+
+function setBrainMode(mode) {
+  localStorage.setItem("cerebro-modo", mode);
+  document.querySelectorAll("#brain [data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
+  brain.setMode(mode);
+}
+
+$("#brain-toggle").addEventListener("click", () => setBrainOpen(true));
+$("#brain-close").addEventListener("click", () => setBrainOpen(false));
+$("#brain-fit").addEventListener("click", () => brain.fit());
+document.querySelectorAll("#brain [data-mode]").forEach((b) => b.addEventListener("click", () => setBrainMode(b.dataset.mode)));
+$("#journey-reset").addEventListener("click", () => {
+  journey = focusSlug ? [focusSlug] : [];
+  localStorage.setItem(JOURNEY_KEY, JSON.stringify(journey));
+  brain.setFocus(focusSlug, journey);
+  renderJourney();
+});
+// G muestra u oculta el cerebro, salvo mientras se escribe.
+addEventListener("keydown", (e) => {
+  if (e.key.toLowerCase() !== "g" || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target.closest?.("input, textarea, select, [contenteditable]")) return;
+  setBrainOpen($("#brain").hidden);
+});
 
 // ---------- Subida ----------
 const UPLOADABLE_RE = /\.(md|markdown|png|jpe?g|gif|webp|avif|bmp)$/i;
@@ -362,10 +445,12 @@ const views = {
       if (e.status !== 404) throw e;
       main.innerHTML = `<div class="page"><h1>${esc(slug)}</h1><p>Este artículo no existe.
         <a href="#/new?slug=${enc(slug)}">Proponer su creación</a>.</p></div>`;
+      setFocus(null);
       return;
     }
     currentLinks = note.links;
     currentEmbeds = note.embeds ?? {};
+    setFocus(note.slug);
 
     main.innerHTML = `<article class="page">
       ${breadcrumbs(note.slug.split("/").slice(0, -1))}
@@ -566,6 +651,7 @@ async function route() {
   const [kind, ...rest] = path.split("/");
   const view = views[kind || "home"] ?? views.home;
   markCurrent();
+  if (kind !== "note") setFocus(null);
   try {
     await view(rest.map(decodeURIComponent), new URLSearchParams(query));
   } catch (e) {
@@ -577,4 +663,6 @@ async function route() {
 
 addEventListener("hashchange", route);
 await refreshSidebar();
+setBrainMode(localStorage.getItem("cerebro-modo") === "local" ? "local" : "global");
+setBrainOpen(localStorage.getItem("cerebro") === "1");
 route();

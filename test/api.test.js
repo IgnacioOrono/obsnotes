@@ -21,6 +21,20 @@ test("subir .md crea la nota y guarda historial, sin llamar a la IA", async (t) 
   assert.equal(hist.body.length, 1);
 });
 
+test("el grafo une las notas enlazadas sin repetir aristas ni incluir enlaces rotos", async (t) => {
+  const { req, upload } = await startApp(t);
+  await upload({
+    "A.md": "# Alfa\n[[B]] y otra vez [[b]], [[Falta]] y [[A]]",
+    "B.md": "Vuelve a [[A]] y a [[Sub/C|la C]]",
+    "C.md": "![[foto.png]]",
+  }, "M");
+  const { body } = await req("GET", "/api/graph");
+  assert.deepEqual(body.nodes, [
+    { slug: "M/A", title: "Alfa" }, { slug: "M/B", title: "B" }, { slug: "M/C", title: "C" },
+  ]);
+  assert.deepEqual(body.links, [{ source: "M/A", target: "M/B" }, { source: "M/B", target: "M/C" }]);
+});
+
 test("subir el mismo contenido no guarda otra revisión", async (t) => {
   const { req, upload } = await startApp(t);
   await upload({ "A.md": "# A" });

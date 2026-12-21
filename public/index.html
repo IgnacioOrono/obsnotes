@@ -27,6 +27,34 @@
 
   <main id="main" tabindex="-1"></main>
 
+  <aside id="brain" class="brain" aria-label="Cerebro" hidden>
+    <header class="brain-head">
+      <h2>Cerebro</h2>
+      <div class="seg" role="group" aria-label="Qué notas mostrar">
+        <button type="button" data-mode="global" aria-pressed="true" title="Todas las notas">Global</button>
+        <button type="button" data-mode="local" aria-pressed="false" title="La nota actual, sus vecinas y tu viaje">Local</button>
+      </div>
+      <button type="button" class="icon" id="brain-fit" title="Encuadrar todo (o doble clic en el fondo)" aria-label="Encuadrar todo">⤢</button>
+      <button type="button" class="icon" id="brain-close" title="Ocultar el cerebro" aria-label="Ocultar el cerebro">×</button>
+    </header>
+    <canvas id="brain-canvas" role="img" aria-label="Mapa de notas y sus enlaces; tu viaje está marcado con flechas"></canvas>
+    <p class="brain-tip">Clic: abrir · arrastrar: mover · rueda: zoom</p>
+    <section class="journey">
+      <div class="journey-head"><h3>Tu viaje</h3><button type="button" class="linkbtn" id="journey-reset">Empezar de nuevo</button></div>
+      <ol id="journey-list"></ol>
+    </section>
+    <ul id="brain-legend" class="legend"></ul>
+  </aside>
+  <button id="brain-toggle" class="brain-toggle" type="button" aria-controls="brain" aria-pressed="false" title="Mostrar el cerebro (tecla G)">
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6">
+      <path d="M6 7l6-3 6 4-2 7-7 2-4-5z" stroke-linejoin="round" opacity=".55"/>
+      <circle cx="6" cy="7" r="2.2" fill="currentColor"/><circle cx="12" cy="4" r="1.8" fill="currentColor"/>
+      <circle cx="18" cy="8" r="2.2" fill="currentColor"/><circle cx="16" cy="15" r="1.8" fill="currentColor"/>
+      <circle cx="9" cy="17" r="2.4" fill="currentColor"/><circle cx="5" cy="12" r="1.6" fill="currentColor"/>
+    </svg>
+    Cerebro
+  </button>
+
   <div id="drop-overlay" hidden><p>Soltá una carpeta, notas .md o imágenes para subirlas</p></div>
   <dialog id="folder-dialog">
     <form method="dialog">
