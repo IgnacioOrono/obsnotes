@@ -11,6 +11,12 @@ const INLINE_DISPLAY_RE = /^\$\$(?!\$)([\s\S]+?)\$\$/;
 // Puede terminar en un carácter escapado, como en $\{a\}$.
 const INLINE_RE = /^\$(?=[^\s$])((?:\\[\s\S]|[^\\$\n])*?(?:\\[^\s$]|[^\s\\]))\$(?!\d)/;
 
+// Comandos que Obsidian acepta (usa MathJax) y KaTeX no trae. \displaylines{a \\ b} apila líneas
+// centradas, igual que gathered. Se pasa una copia a cada llamada porque KaTeX modifica el objeto.
+export const KATEX_MACROS = {
+  "\\displaylines": "\\begin{gathered}#1\\end{gathered}",
+};
+
 export function mathExtensions(render) {
   return [{
     name: "mathBlock",

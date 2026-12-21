@@ -1,7 +1,7 @@
 import { marked } from "/vendor/marked/marked.esm.js";
 import DOMPurify from "/vendor/dompurify/purify.es.mjs";
 import katex from "/vendor/katex/katex.mjs";
-import { mathExtensions } from "/math.js";
+import { KATEX_MACROS, mathExtensions } from "/math.js";
 import { mountGraph, rememberNote, brainGraph } from "/graph.js";
 
 const $ = (sel) => document.querySelector(sel);
@@ -44,7 +44,7 @@ const wikilinkHtml = (target, alias) => {
 // KaTeX, sin la opción trust, no genera enlaces ni HTML arbitrario (\href, \htmlClass…).
 let mathOut = [];
 const renderMath = (tex, displayMode) => {
-  mathOut.push(katex.renderToString(tex, { displayMode, throwOnError: false, output: "htmlAndMathml" }));
+  mathOut.push(katex.renderToString(tex, { displayMode, throwOnError: false, output: "htmlAndMathml", macros: { ...KATEX_MACROS } }));
   return `<span data-math="${mathOut.length - 1}"></span>`;
 };
 

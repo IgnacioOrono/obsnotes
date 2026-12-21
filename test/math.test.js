@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Marked } from "marked";
 import katex from "katex";
-import { mathExtensions } from "../public/math.js";
+import { KATEX_MACROS, mathExtensions } from "../public/math.js";
 
 // Renderizador que deja ver qué se tomó como fórmula y en qué modo.
 const md = new Marked({ extensions: mathExtensions((tex, display) => `<M${display ? " d" : ""}>${tex}</M>`) });
@@ -39,4 +39,10 @@ test("con KaTeX real genera MathML y marca los errores sin lanzar", () => {
   assert.match(out, /class="katex-display"/);
   assert.match(out, /<math/);
   assert.match(out, /class="katex-error"/);
+});
+
+test("\\displaylines de Obsidian funciona con KaTeX", () => {
+  const render = (tex) => katex.renderToString(tex, { displayMode: true, throwOnError: true, macros: { ...KATEX_MACROS } });
+  assert.throws(() => katex.renderToString("\\displaylines{a \\\\ b}", { throwOnError: true }));
+  assert.match(render("\\displaylines{\nE \\to T \\\\\nT \\to F \\newline\nF \\to id\n}"), /class="katex-display"/);
 });

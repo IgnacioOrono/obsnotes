@@ -63,7 +63,7 @@ Todo está en `vault/` (en `.gitignore`). `data/` es de versiones anteriores y y
   - `[[Destino|alias]]` y `[[Destino#sección]]`: se resuelven con el mapa `links` del servidor (`currentLinks`). `resolveLink` hace coincidir la ruta exacta y después el nombre de archivo sin distinguir mayúsculas, como Obsidian. Los inexistentes se ven en rojo y no son enlaces.
   - `![[imagen.png|ancho]]`: se resuelve por nombre de archivo en cualquier carpeta con el mapa `embeds` (`currentEmbeds`); si falta se muestra un aviso. `extractLinks` ignora las imágenes.
   - `==resaltado==` y callouts `> [!tipo]` (plegables con `-`/`+`).
-  - Fórmulas (`public/math.js`): `$$…$$` en bloque o dentro de un párrafo y `$…$` en línea. `$…$` no se activa con espacio tras el primer `$` ni con un dígito tras el último, para que `$5 y $10` siga siendo texto; `\$` es un dólar literal.
+  - Fórmulas (`public/math.js`): `$$…$$` en bloque o dentro de un párrafo y `$…$` en línea. `KATEX_MACROS` agrega comandos que Obsidian (MathJax) acepta y KaTeX no, como `\displaylines`. `$…$` no se activa con espacio tras el primer `$` ni con un dígito tras el último, para que `$5 y $10` siga siendo texto; `\$` es un dólar literal.
 - **Brain** (`#brain` en `index.html`, sección «Brain» de `app.js`, `public/graph.js`):
   - No pide nada al servidor: `views.note` llama a `setFocus({ slug, title, links })` con los enlaces ya resueltos que trae `GET /api/note`, y el resto de las vistas a `setFocus(null)`.
   - La memoria (`localStorage` `cerebro-notas`: `{ slug: { title, links } }`) es de cada lector. Nodos = notas abiertas; uniones = pares de notas abiertas en que una enlaza a la otra, sin dirección. Reabrir una nota actualiza sus enlaces. Las notas que ya no están en `notes` no se dibujan.
