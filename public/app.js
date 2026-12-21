@@ -360,13 +360,28 @@ addEventListener("drop", async (e) => {
   if (folders.length) await uploadFolders(folders);
 });
 
+// Busca mientras se escribe (con una pausa breve), con Enter al instante y Escape limpia.
+// Solo la primera búsqueda deja una entrada en el historial (así "atrás" vuelve a la nota);
+// las letras siguientes la reemplazan.
 let searchTimer;
-$("#search").addEventListener("input", (e) => {
+const runSearch = () => {
   clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => {
-    const q = e.target.value.trim();
-    location.hash = q ? `#/search?q=${enc(q)}` : "#/";
-  }, 250);
+  const q = $("#search").value.trim();
+  const target = q ? `#/search?q=${enc(q)}` : "#/";
+  if (location.hash === target) return;
+  if (location.hash.startsWith("#/search")) location.replace(target);
+  else location.hash = target;
+};
+$("#search").addEventListener("input", () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(runSearch, 200);
+});
+$("#search").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") runSearch();
+  if (e.key === "Escape") {
+    e.target.value = "";
+    runSearch();
+  }
 });
 
 // ---------- Vistas ----------
@@ -399,10 +414,15 @@ const views = {
 
   async search(_, params) {
     const q = params.get("q") || "";
+    if ($("#search").value.trim() !== q) $("#search").value = q; // al entrar por un enlace o volver atrás
     const results = await api(`/api/search?q=${enc(q)}`);
-    main.innerHTML = `<div class="page"><h1>Búsqueda: “${esc(q)}”</h1>
-      ${results.length ? `<ul class="list">${results.map((r) => `<li><div><a href="${noteHref(r.slug)}">${esc(r.title)}</a>
-        <div class="sub">${esc(r.snippet)}</div></div></li>`).join("")}</ul>` : `<p class="empty">Sin resultados.</p>`}</div>`;
+    if ((new URLSearchParams(location.hash.split("?")[1]).get("q") || "") !== q) return; // llegó otra búsqueda
+    main.innerHTML = `<div class="page"><h1>Búsqueda</h1>
+      <p class="sub">${results.length ? `${results.length} nota${results.length === 1 ? "" : "s"} con` : "Ninguna nota tiene"} “${esc(q)}”</p>
+      ${results.length ? `<ul class="results">${results.map((r) => `<li>
+        <a href="${noteHref(r.slug)}">${esc(r.title)}</a>
+        <span class="where">${esc(r.slug.split("/").slice(0, -1).join(" / ") || "Bóveda")}</span>
+        ${r.snippet ? `<p>${highlight(r.snippet, r.highlights)}</p>` : ""}</li>`).join("")}</ul>` : ""}</div>`;
   },
 
   async note([slug]) {
@@ -428,6 +448,17 @@ const views = {
   },
 
 };
+
+// Texto con <mark> en las posiciones [inicio, fin] que marcó el servidor.
+function highlight(text, ranges) {
+  let out = "";
+  let at = 0;
+  for (const [a, b] of ranges) {
+    out += `${esc(text.slice(at, a))}<mark>${esc(text.slice(a, b))}</mark>`;
+    at = b;
+  }
+  return out + esc(text.slice(at));
+}
 
 // Subcarpetas y notas directas de una carpeta ("" es la raíz), a partir de la lista de notas.
 function folderContents(path) {
@@ -470,7 +501,9 @@ async function route() {
   } catch (e) {
     main.innerHTML = `<div class="page"><h1>Error</h1><p>${esc(e.message)}</p></div>`;
   }
-  main.focus({ preventScroll: true });
+  // El foco pasa al contenido al navegar, salvo mientras se escribe en la búsqueda: antes se lo
+  // robaba a la primera pausa y se perdía el resto de lo que se tecleaba.
+  if (document.activeElement !== $("#search")) main.focus({ preventScroll: true });
   scrollTo(0, 0);
 }
 

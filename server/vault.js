@@ -1,6 +1,7 @@
 // Almacenamiento en archivos: notas (.md) y adjuntos (imágenes) del vault.
 import fs from "node:fs/promises";
 import path from "node:path";
+import { searchNotes } from "./search.js";
 
 // Parte texto del usuario en segmentos de ruta seguros. Rechaza "..", archivos ocultos y caracteres raros.
 function safeParts(input) {
@@ -142,22 +143,8 @@ export function createVault({ vaultDir }) {
   }
 
   async function search(q) {
-    const needle = q.trim().toLowerCase();
-    if (!needle) return [];
-    const out = [];
-    for (const s of await walk(vaultDir)) {
-      const n = await readNote(s);
-      const i = n.content.toLowerCase().indexOf(needle);
-      if (i >= 0 || s.toLowerCase().includes(needle)) {
-        const start = Math.max(0, i - 40);
-        out.push({
-          slug: s,
-          title: n.title,
-          snippet: i >= 0 ? n.content.slice(start, i + needle.length + 60).replace(/\s+/g, " ") : "",
-        });
-      }
-    }
-    return out;
+    const notes = await Promise.all((await walk(vaultDir)).map(readNote));
+    return searchNotes(notes, q);
   }
 
   return {

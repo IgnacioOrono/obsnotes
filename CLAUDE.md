@@ -32,12 +32,13 @@ node --test --test-name-pattern="carpeta"   # tests que coincidan con un nombre
 | `server/index.js` | Solo lee las variables de entorno y hace `listen`. |
 | `server/app.js` | `createApp({ vaultDir, logger })`: todas las rutas HTTP, la subida (multer), los estáticos y `/vendor/*`. |
 | `server/vault.js` | Notas y adjuntos en disco. Funciones puras de rutas y enlaces: `normalizeSlug`, `normalizeAttachmentPath`, `extractLinks`, `extractEmbeds`, `resolveLink`, `resolveAttachment`, `titleOf`. |
+| `server/search.js` | Búsqueda, pura y testeada: `fold` (sin tildes ni mayúsculas, mismo largo), `plainText` (markdown → texto) y `searchNotes`. |
 | `public/index.html` | Estructura fija: barra lateral, `<main>`, diálogo de carpeta y toast. |
 | `public/app.js` | SPA: router por hash, vistas, extensiones de `marked` para la sintaxis de Obsidian, subida de archivos y carpetas. |
 | `public/math.js` | Extensiones de `marked` para LaTeX. No usa el DOM, así que se testea en node. |
 | `public/graph.js` | El cerebro: `rememberNote` y `brainGraph` (qué se abrió y qué uniones hay), `createSimulation` (fuerzas), todos sin DOM y testeados, y `mountGraph` (dibujo en `<canvas>` e interacción). |
 | `public/styles.css` | Todo el estilo. Colores en variables de `:root`. |
-| `test/` | `api.test.js` (HTTP de punta a punta), `vault.test.js`, `math.test.js`, `graph.test.js`; `helpers.js` trae `startApp`. |
+| `test/` | `api.test.js` (HTTP de punta a punta), `vault.test.js`, `search.test.js`, `math.test.js`, `graph.test.js`; `helpers.js` trae `startApp`. |
 
 ## Datos: todo en archivos, sin base de datos
 
@@ -52,7 +53,7 @@ Todo está en `vault/` (en `.gitignore`). `data/` es de versiones anteriores y y
 |---|---|
 | `GET /api/notes` | `[{ slug, title }]` de todas las notas. |
 | `GET /api/note?slug=` | La nota (`slug`, `title`, `content`) con `links` (destino → slug o `null`), `embeds` (imagen → ruta o `null`) y `backlinks`. |
-| `GET /api/search?q=` | Búsqueda por texto y por slug, con fragmento. |
+| `GET /api/search?q=` | `[{ slug, title, snippet, highlights: [[inicio, fin]…] }]`. Todas las palabras tienen que aparecer (título, ruta o texto), sin importar tildes ni mayúsculas; primero las que coinciden en el título. El fragmento es texto plano, sin el título. |
 | `POST /api/upload` | Multipart `files` + `paths` (JSON con la ruta relativa de cada archivo, en el mismo orden) + `folder` opcional. Si el contenido es igual no la reescribe. Una imagen sin carpeta va a `adjuntos/`. |
 | `GET /files/<ruta>` | Sirve una imagen del vault. |
 
@@ -76,6 +77,7 @@ Todo está en `vault/` (en `.gitignore`). `data/` es de versiones anteriores y y
   - Dibujo: color por carpeta de primer nivel (gris las sueltas), la nota actual en violeta con halo, y la cámara la sigue hasta que el usuario mueve la vista. Clic abre, arrastre mueve, rueda acerca.
   - La simulación es O(n²) por paso (~2 ms con 300 notas) y se detiene sola.
   - En el canvas los colores se leen de las variables CSS a través de un elemento sonda, porque `light-dark()` no se resuelve con `getPropertyValue`.
+- **Búsqueda**: busca mientras se escribe (pausa de 200 ms), Enter al instante, Escape limpia. Solo la primera búsqueda agrega una entrada al historial; las siguientes la reemplazan. `route()` no le saca el foco al campo de búsqueda (antes lo hacía y se perdía lo que se seguía escribiendo). Los resultados resaltan con `<mark>` las posiciones que manda el servidor (`highlight()`).
 - **Portada y carpetas**: las carpetas de primer nivel se muestran como tarjetas; `folderContents(ruta)` calcula subcarpetas y notas a partir de la lista `notes`.
 
 ## Estilo visual
