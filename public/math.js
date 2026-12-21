@@ -8,7 +8,8 @@ const BLOCK_RE = /^ {0,3}\$\$([\s\S]+?)\$\$[ \t]*(?:\n+|$)/;
 const INLINE_DISPLAY_RE = /^\$\$(?!\$)([\s\S]+?)\$\$/;
 // $…$ sin espacio después del primero ni antes del último, y sin dígito después del cierre,
 // para que "cuesta $5 y $10" no se tome como fórmula. \$ dentro de la fórmula no la cierra.
-const INLINE_RE = /^\$(?=[^\s$])((?:\\[\s\S]|[^\\$\n])*?[^\s\\])\$(?!\d)/;
+// Puede terminar en un carácter escapado, como en $\{a\}$.
+const INLINE_RE = /^\$(?=[^\s$])((?:\\[\s\S]|[^\\$\n])*?(?:\\[^\s$]|[^\s\\]))\$(?!\d)/;
 
 export function mathExtensions(render) {
   return [{

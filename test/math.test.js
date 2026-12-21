@@ -21,6 +21,8 @@ test("$$ dentro de un párrafo se muestra en modo bloque", () => {
 test("$…$ en línea sin que markdown toque su contenido", () => {
   assert.match(html("Si $a_1 * b_2 * c$ y $[[x]]$"), /<M>a_1 \* b_2 \* c<\/M> y <M>\[\[x\]\]<\/M>/);
   assert.match(html("Precio $\\$5$ fijo"), /<M>\\\$5<\/M>/);
+  assert.match(html("Si $P(X) = \\{X\\}$."), /<M>P\(X\) = \\\{X\\\}<\/M>\./);
+  assert.match(html("$A - \\{\\varepsilon\\}$ y $b$"), /<M>A - \\\{\\varepsilon\\\}<\/M> y <M>b<\/M>/);
 });
 
 test("no confunde montos, dólares escapados ni código con fórmulas", () => {
