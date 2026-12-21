@@ -13,9 +13,6 @@ import { createAI } from "./ai.js";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
 
-// Un error de IA se reintenta solo al abrir la nota, pero no más de una vez por minuto,
-// para no llamar a la API en cada visita si el problema persiste.
-const ERROR_RETRY_MS = 60_000;
 const MAX_NOTE_BYTES = 2 * 1024 * 1024;
 
 const toDiff = (a, b) => diffLines(a ?? "", b ?? "").map((p) => ({
@@ -38,26 +35,6 @@ export function createApp({
     promise.finally(() => jobs.delete(promise));
     return promise;
   };
-
-  // Genera resumen + revisión en segundo plano. No repite si el hash no cambió.
-  function queueSummary(slug, { force = false } = {}) {
-    return track((async () => {
-      const note = await vault.readNote(slug);
-      if (!note) return;
-      const meta = await vault.getMeta(slug);
-      if (!force && meta?.hash === note.hash && (meta.status === "ready" || meta.status === "pending")) return;
-      await vault.setMeta(slug, { status: "pending", hash: note.hash, startedAt: new Date().toISOString() });
-      try {
-        const result = await ai.reviewArticle({ slug, content: note.content });
-        const latest = await vault.readNote(slug);
-        if (latest?.hash !== note.hash) return; // cambió mientras tanto; habrá otro trabajo
-        await vault.setMeta(slug, { status: "ready", hash: note.hash, ...result, generatedAt: new Date().toISOString() });
-      } catch (error) {
-        logger.warn?.(`[ai] resumen de "${slug}" falló: ${error.message}`);
-        await vault.setMeta(slug, { status: "error", hash: note.hash, error: error.message, failedAt: new Date().toISOString() });
-      }
-    })());
-  }
 
   function queueProposalReview(p) {
     return track((async () => {
@@ -92,21 +69,8 @@ export function createApp({
     const links = Object.fromEntries(extractLinks(note.content).map((l) => [l, resolveLink(l, slugs)]));
     const files = await vault.listAttachments();
     const embeds = Object.fromEntries(extractEmbeds(note.content).map((e) => [e, resolveAttachment(e, files)]));
-    let meta = await vault.getMeta(slug);
-    const retryError = meta?.status === "error" && Date.now() - Date.parse(meta.failedAt ?? 0) > ERROR_RETRY_MS;
-    if (!meta || meta.hash !== note.hash || retryError) {
-      queueSummary(slug);
-      meta = { status: "pending" };
-    }
     const openProposals = (await proposals.list({ slug, status: "open" })).length;
-    res.json({ ...note, meta, links, embeds, backlinks: await vault.backlinks(slug), openProposals });
-  }));
-
-  app.post("/api/note/summary", wrap(async (req, res) => {
-    const slug = slugParam(req);
-    if (!(await vault.readNote(slug))) return res.status(404).json({ error: "nota no encontrada" });
-    queueSummary(slug, { force: true });
-    res.status(202).json({ status: "pending" });
+    res.json({ ...note, links, embeds, backlinks: await vault.backlinks(slug), openProposals });
   }));
 
   app.get("/api/search", wrap(async (req, res) => res.json(await vault.search(String(req.query.q ?? "")))));
@@ -145,7 +109,6 @@ export function createApp({
       }
       await vault.writeNote(slug, content);
       await vault.saveRevision(slug, content, { author: "subida", message: prev ? "reemplazo por subida" : "subida inicial" });
-      queueSummary(slug);
       saved.push({ kind: "note", slug, replaced: Boolean(prev) });
     }
     if (!saved.length) return res.status(400).json({ error: "no se recibió ningún archivo .md ni imagen" });
@@ -188,9 +151,7 @@ export function createApp({
   }));
 
   app.post("/api/proposals/:id/approve", wrap(async (req, res) => {
-    const p = await proposals.approve(req.params.id, req.body ?? {});
-    queueSummary(p.slug);
-    res.json(p);
+    res.json(await proposals.approve(req.params.id, req.body ?? {}));
   }));
 
   app.post("/api/proposals/:id/reject", wrap(async (req, res) => {

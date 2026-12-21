@@ -8,11 +8,6 @@ export function fakeAI({ fail = false } = {}) {
   const calls = [];
   return {
     calls,
-    async reviewArticle(args) {
-      calls.push(["article", args.slug]);
-      if (fail) throw new Error("sin credenciales");
-      return { summary: `Resumen de ${args.slug}`, review: { quality: "buena", issues: [] }, model: "fake" };
-    },
     async reviewProposal(args) {
       calls.push(["proposal", args.slug]);
       if (fail) throw new Error("sin credenciales");

@@ -123,7 +123,7 @@ function renderMarkdown(md, { inline = false } = {}) {
   const html = DOMPurify.sanitize(inline ? marked.parseInline(md) : marked.parse(md));
   return html.replace(/<span data-math="(\d+)"><\/span>/g, (_, i) => mathOut[i] ?? "");
 }
-// Texto de la IA (resúmenes, observaciones): puede traer fórmulas en $…$ y algo de markdown.
+// Texto de la IA (revisión de propuestas): puede traer fórmulas en $…$ y algo de markdown.
 const aiText = (s) => renderMarkdown(String(s ?? ""), { inline: true });
 
 // ---------- Barra lateral ----------
@@ -185,7 +185,7 @@ function reportUpload(saved) {
   toast([
     notesSaved.length && `${notesSaved.length} nota(s)`,
     images && `${images} imagen(es)`,
-  ].filter(Boolean).join(" y ") + " subida(s)." + (notesSaved.some((s) => !s.unchanged) ? " Generando resúmenes…" : ""));
+  ].filter(Boolean).join(" y ") + " subida(s).");
   return notesSaved;
 }
 
@@ -374,12 +374,10 @@ const views = {
         <a class="button ghost" href="#/history/${enc(note.slug)}">Historial</a>
         ${note.openProposals ? `<a class="notice" href="#/proposals?slug=${enc(note.slug)}">${note.openProposals} propuesta(s) abierta(s)</a>` : ""}
       </div>
-      <section id="summary"></section>
       <div class="prose">${renderMarkdown(note.content)}</div>
       ${note.backlinks.length ? `<section class="backlinks"><h2>Enlazado desde</h2><ul>${note.backlinks.map((b) =>
         `<li><a href="${noteHref(b.slug)}">${esc(b.title)}</a></li>`).join("")}</ul></section>` : ""}
     </article>`;
-    renderSummary(note.slug, note.meta);
   },
 
   async edit([slug]) {
@@ -516,35 +514,6 @@ function diffHtml(parts) {
     } else lines.push(...ls.map((l) => [part.type, l]));
   }
   return `<div class="diff">${lines.map(([t, l]) => `<div class="${t}">${esc(l) || " "}</div>`).join("")}</div>`;
-}
-
-function renderSummary(slug, meta) {
-  const box = $("#summary");
-  if (!box) return;
-  const regen = `<button class="linkbtn" id="regen">Regenerar</button>`;
-  if (meta?.status === "ready") {
-    box.className = "summary";
-    box.innerHTML = `<h2>Resumen</h2><p>${aiText(meta.summary)}</p>
-      ${meta.review?.issues?.length ? `<details><summary>Revisión de IA: calidad ${esc(meta.review.quality)} · ${meta.review.issues.length} observación(es)</summary>
-        <ul>${meta.review.issues.map((i) => `<li>${aiText(i)}</li>`).join("")}</ul></details>` : ""}
-      <div class="meta">Generado por ${esc(meta.model)} · ${fmtDate(meta.generatedAt)} ${regen}</div>`;
-  } else if (meta?.status === "error") {
-    box.className = "summary pending";
-    box.innerHTML = `<h2>Resumen</h2><p>No se pudo generar el resumen: ${esc(meta.error)}</p><div class="meta">${regen}</div>`;
-  } else {
-    box.className = "summary pending";
-    box.innerHTML = `<h2>Resumen</h2><p>Resumen pendiente: Claude está revisando el artículo…</p>`;
-    poll(async () => {
-      const fresh = await api(`/api/note?slug=${enc(slug)}`);
-      if (fresh.meta.status === "pending") return false;
-      renderSummary(slug, fresh.meta);
-      return true;
-    });
-  }
-  box.querySelector("#regen")?.addEventListener("click", async () => {
-    await api("/api/note/summary", { method: "POST", body: { slug } });
-    renderSummary(slug, { status: "pending" });
-  });
 }
 
 // Consulta cada 2 s mientras la vista siga siendo la misma (máx. ~2 min).

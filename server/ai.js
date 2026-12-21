@@ -1,25 +1,7 @@
-// Único punto de contacto con Claude: revisión + resumen de artículos y revisión de propuestas.
+// Único punto de contacto con Claude: revisión de propuestas de edición.
 import Anthropic from "@anthropic-ai/sdk";
 
 const MODEL = process.env.WIKI_MODEL || "claude-opus-5-5";
-
-const ARTICLE_SCHEMA = {
-  type: "object",
-  properties: {
-    summary: { type: "string", description: "Resumen de 2 a 4 frases, en el idioma del artículo." },
-    review: {
-      type: "object",
-      properties: {
-        quality: { type: "string", enum: ["buena", "aceptable", "mejorable"] },
-        issues: { type: "array", items: { type: "string" } },
-      },
-      required: ["quality", "issues"],
-      additionalProperties: false,
-    },
-  },
-  required: ["summary", "review"],
-  additionalProperties: false,
-};
 
 const PROPOSAL_SCHEMA = {
   type: "object",
@@ -76,16 +58,6 @@ export function createAI({ client } = {}) {
     }
   }
 
-  async function reviewArticle({ slug, content }) {
-    const result = await ask(
-      `Revisá este artículo y generá un resumen que se mostrará al principio.\n` +
-        `En "issues" listá problemas concretos (datos dudosos, secciones incompletas, enlaces rotos, formato); vacío si no hay.\n\n` +
-        `<article slug="${slug}">\n${content}\n</article>`,
-      ARTICLE_SCHEMA
-    );
-    return { summary: result.summary, review: result.review, model: MODEL };
-  }
-
   async function reviewProposal({ slug, baseContent, content, message, isNew }) {
     const result = await ask(
       `Alguien propone ${isNew ? "crear" : "modificar"} el artículo "${slug}". ` +
@@ -98,5 +70,5 @@ export function createAI({ client } = {}) {
     return { ...result, model: MODEL };
   }
 
-  return { reviewArticle, reviewProposal };
+  return { reviewProposal };
 }

@@ -1,4 +1,4 @@
-// Almacenamiento en archivos: notas (.md), metadatos de IA e historial de revisiones.
+// Almacenamiento en archivos: notas (.md), adjuntos e historial de revisiones.
 import fs from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -69,7 +69,6 @@ export function titleOf(slug, content) {
 }
 
 export function createVault({ vaultDir, dataDir }) {
-  const metaDir = path.join(dataDir, "meta");
   const historyDir = path.join(dataDir, "history");
 
   const inside = (base, rel) => {
@@ -78,7 +77,6 @@ export function createVault({ vaultDir, dataDir }) {
     return full;
   };
   const notePath = (slug) => inside(vaultDir, normalizeSlug(slug) + ".md");
-  const metaPath = (slug) => inside(metaDir, normalizeSlug(slug) + ".json");
 
   async function walk(dir, prefix = "", keep = (name) => name.toLowerCase().endsWith(".md")) {
     let entries;
@@ -167,22 +165,6 @@ export function createVault({ vaultDir, dataDir }) {
     return out;
   }
 
-  async function getMeta(slug) {
-    try {
-      return JSON.parse(await fs.readFile(metaPath(slug), "utf8"));
-    } catch (e) {
-      if (e.code === "ENOENT") return null;
-      throw e;
-    }
-  }
-
-  async function setMeta(slug, meta) {
-    const p = metaPath(slug);
-    await fs.mkdir(path.dirname(p), { recursive: true });
-    await fs.writeFile(p, JSON.stringify(meta, null, 2));
-    return meta;
-  }
-
   // Historial: data/history/<slug>/<timestamp>.json  { id, content, hash, author, message, savedAt }
   const revDir = (slug) => inside(historyDir, normalizeSlug(slug));
 
@@ -223,6 +205,6 @@ export function createVault({ vaultDir, dataDir }) {
   return {
     readNote, writeNote, listNotes, listSlugs: () => walk(vaultDir), backlinks, search,
     listAttachments, writeAttachment,
-    getMeta, setMeta, saveRevision, listRevisions, readRevision,
+    saveRevision, listRevisions, readRevision,
   };
 }

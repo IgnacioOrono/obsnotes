@@ -1,20 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs/promises";
-import path from "node:path";
 import { startApp, fakeAI } from "./helpers.js";
 
-test("subir .md crea la nota, guarda historial y genera resumen", async (t) => {
+test("subir .md crea la nota y guarda historial, sin llamar a la IA", async (t) => {
   const { req, upload, idle, ai } = await startApp(t);
   const up = await upload({ "Inicio.md": "# Inicio\nVer [[Otra]] y [[Falta]]", "Otra.md": "# Otra" }, "Wiki");
   assert.equal(up.status, 201);
   assert.deepEqual(up.body.saved.map((s) => s.slug), ["Wiki/Inicio", "Wiki/Otra"]);
   await idle();
-  assert.equal(ai.calls.filter(([k]) => k === "article").length, 2);
+  assert.equal(ai.calls.length, 0);
 
   const note = await req("GET", "/api/note?slug=Wiki/Inicio");
-  assert.equal(note.body.meta.status, "ready");
-  assert.equal(note.body.meta.summary, "Resumen de Wiki/Inicio");
+  assert.equal(note.body.meta, undefined);
   assert.deepEqual(note.body.links, { Otra: "Wiki/Otra", Falta: null });
 
   const otra = await req("GET", "/api/note?slug=Wiki/Otra");
@@ -24,14 +21,12 @@ test("subir .md crea la nota, guarda historial y genera resumen", async (t) => {
   assert.equal(hist.body.length, 1);
 });
 
-test("subir el mismo contenido no regenera el resumen", async (t) => {
-  const { upload, idle, ai } = await startApp(t);
+test("subir el mismo contenido no guarda otra revisión", async (t) => {
+  const { req, upload } = await startApp(t);
   await upload({ "A.md": "# A" });
-  await idle();
   const again = await upload({ "A.md": "# A" });
-  await idle();
   assert.equal(again.body.saved[0].unchanged, true);
-  assert.equal(ai.calls.length, 1);
+  assert.equal((await req("GET", "/api/history?slug=A")).body.length, 1);
 });
 
 test("rechaza archivos que no son .md y rutas peligrosas", async (t) => {
@@ -64,7 +59,6 @@ test("propuesta de edición: crear, revisión IA y aprobar", async (t) => {
 
   const after = await req("GET", "/api/note?slug=Nota");
   assert.equal(after.body.content, "# Nota\nnuevo");
-  assert.equal(after.body.meta.status, "ready"); // resumen regenerado para el nuevo hash
   const hist = await req("GET", "/api/history?slug=Nota");
   assert.deepEqual(hist.body.map((r) => r.author), ["Ana", "subida"]);
 });
@@ -103,42 +97,23 @@ test("propuesta de artículo nuevo y rechazo", async (t) => {
   assert.equal((await req("GET", "/api/proposals?status=rejected")).body.length, 1);
 });
 
-test("si la IA falla, la nota se guarda igual con estado de error", async (t) => {
-  const { req, upload, idle } = await startApp(t, { ai: fakeAI({ fail: true }) });
-  assert.equal((await upload({ "A.md": "# A" })).status, 201);
+test("si la IA falla, la propuesta se crea igual con la revisión en error", async (t) => {
+  const { req, idle } = await startApp(t, { ai: fakeAI({ fail: true }) });
+  const p = await req("POST", "/api/proposals", { slug: "A", content: "# A", message: "nuevo", baseHash: null });
+  assert.equal(p.status, 201);
   await idle();
-  const note = await req("GET", "/api/note?slug=A");
-  assert.equal(note.body.meta.status, "error");
-  assert.match(note.body.meta.error, /credenciales/);
-});
-
-test("un error de IA viejo se reintenta al abrir la nota", async (t) => {
-  const ai = fakeAI({ fail: true });
-  const { req, upload, idle, dir } = await startApp(t, { ai });
-  await upload({ "A.md": "# A" });
-  await idle();
-  await req("GET", "/api/note?slug=A"); // error reciente: no reintenta
-  await idle();
-  assert.equal(ai.calls.length, 1);
-
-  const metaFile = path.join(dir, "data", "meta", "A.json");
-  const meta = JSON.parse(await fs.readFile(metaFile, "utf8"));
-  await fs.writeFile(metaFile, JSON.stringify({ ...meta, failedAt: "2020-01-01T00:00:00Z" }));
-  const again = await req("GET", "/api/note?slug=A");
-  assert.equal(again.body.meta.status, "pending");
-  await idle();
-  assert.equal(ai.calls.length, 2);
+  const detail = await req("GET", `/api/proposals/${p.body.id}`);
+  assert.equal(detail.body.aiReview.status, "error");
+  assert.match(detail.body.aiReview.error, /credenciales/);
 });
 
 test("subir imágenes: se guardan en adjuntos/, se sirven y se resuelven por nombre", async (t) => {
-  const { req, upload, idle, base, ai } = await startApp(t);
+  const { req, upload, base } = await startApp(t);
   const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
   const up = await upload({ "Pasted image 1.png": png, "Nota.md": "# Nota\n![[pasted image 1.PNG|200]] ![[falta.png]]" });
   assert.equal(up.status, 201);
   assert.deepEqual(up.body.saved.map((s) => s.kind), ["attachment", "note"]);
   assert.equal(up.body.saved[0].path, "adjuntos/Pasted image 1.png");
-  await idle();
-  assert.equal(ai.calls.length, 1); // las imágenes no generan resumen
 
   const note = await req("GET", "/api/note?slug=Nota");
   assert.deepEqual(note.body.embeds, { "pasted image 1.PNG": "adjuntos/Pasted image 1.png", "falta.png": null });
