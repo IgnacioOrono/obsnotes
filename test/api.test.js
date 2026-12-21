@@ -15,6 +15,11 @@ test("subir .md crea la nota y resuelve enlaces y backlinks", async (t) => {
   const otra = await req("GET", "/api/note?slug=Wiki/Otra");
   assert.deepEqual(otra.body.backlinks.map((b) => b.slug), ["Wiki/Inicio"]);
   assert.equal((await req("GET", "/api/note?slug=Wiki/Nada")).status, 404);
+  const list = await req("GET", "/api/notes");
+  assert.deepEqual(list.body, [
+    { slug: "Wiki/Inicio", title: "Inicio", connections: 1 },
+    { slug: "Wiki/Otra", title: "Otra", connections: 1 },
+  ]);
 });
 
 test("subir el mismo contenido no reescribe la nota", async (t) => {

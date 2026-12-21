@@ -82,10 +82,10 @@ input:focus, textarea:focus { outline: none; border-color: var(--accent); box-sh
 #tree > ul { padding-left: 0; }
 #tree details > summary { cursor: pointer; color: var(--muted); padding: 2px 0; }
 #tree a {
-  display: block; padding: 4px 10px; border-radius: 8px;
+  display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 10px; border-radius: 8px;
   color: var(--text); text-decoration: none;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+#tree a .name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #tree a:hover { background: var(--accent-soft); text-decoration: none; }
 #tree a[aria-current="page"] { background: var(--accent-soft); color: var(--accent-strong); font-weight: 700; }
 
@@ -189,6 +189,15 @@ details.callout > summary { cursor: pointer; }
 .list li { padding: 12px 18px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
 .list li:first-child { border-top: 0; }
 .list .sub { font-size: 13px; color: var(--muted); }
+/* Conexiones de una nota: pastilla con el número; las que no tienen ninguna, más tenues. */
+.conn {
+  flex: none; min-width: 22px; padding: 0 6px; border-radius: 999px;
+  font: 600 11.5px/18px var(--font-ui); font-variant-numeric: tabular-nums; text-align: center;
+  background: var(--accent-soft); color: var(--accent-strong);
+}
+.conn.none { background: transparent; color: var(--muted); opacity: .6; }
+.list .conn, .results .conn { margin-left: auto; }
+.results .conn { margin-left: 8px; vertical-align: 2px; }
 .page > .sub { color: var(--muted); margin: -8px 0 20px; font-size: 14px; }
 .results { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
 .results li { padding: 12px 16px; border-radius: 14px; }

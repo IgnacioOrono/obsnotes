@@ -60,6 +60,23 @@ export function resolveAttachment(target, paths) {
   return paths.find((p) => p.toLowerCase() === t) ?? paths.find((p) => baseName(p) === baseName(t)) ?? null;
 }
 
+// Conexiones de cada nota: cuántas notas distintas están unidas a ella por un [[enlace]] en
+// cualquier dirección (la enlaza o la enlazan), sin contarse a sí misma ni enlaces rotos.
+// Es lo mismo que las uniones del cerebro, pero sobre todo el vault.
+export function countConnections(notes) {
+  const slugs = notes.map((n) => n.slug);
+  const neighbors = new Map(slugs.map((s) => [s, new Set()]));
+  for (const n of notes) {
+    for (const l of extractLinks(n.content)) {
+      const t = resolveLink(l, slugs);
+      if (!t || t === n.slug) continue;
+      neighbors.get(n.slug).add(t);
+      neighbors.get(t).add(n.slug);
+    }
+  }
+  return new Map([...neighbors].map(([s, set]) => [s, set.size]));
+}
+
 export function titleOf(slug, content) {
   const h1 = content.match(/^#\s+(.+)$/m);
   return h1 ? h1[1].trim() : slug.split("/").pop();
@@ -123,10 +140,9 @@ export function createVault({ vaultDir }) {
 
   async function listNotes() {
     const slugs = (await walk(vaultDir)).sort((a, b) => a.localeCompare(b));
-    return Promise.all(slugs.map(async (slug) => {
-      const n = await readNote(slug);
-      return { slug, title: n.title };
-    }));
+    const notes = await Promise.all(slugs.map(readNote));
+    const connections = countConnections(notes);
+    return notes.map(({ slug, title }) => ({ slug, title, connections: connections.get(slug) }));
   }
 
   async function backlinks(slug) {

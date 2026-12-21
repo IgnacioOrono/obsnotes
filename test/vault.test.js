@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  normalizeSlug, normalizeAttachmentPath, extractLinks, extractEmbeds, resolveLink, resolveAttachment, titleOf,
+  normalizeSlug, normalizeAttachmentPath, extractLinks, countConnections, extractEmbeds, resolveLink, resolveAttachment, titleOf,
 } from "../server/vault.js";
 
 test("normalizeSlug limpia rutas y quita .md", () => {
@@ -49,4 +49,14 @@ test("resolveAttachment encuentra la imagen por nombre en cualquier carpeta", ()
   assert.equal(resolveAttachment("pasted image 1.PNG", files), "adjuntos/Pasted image 1.png");
   assert.equal(resolveAttachment("Fotos/gato.jpg", files), "Fotos/gato.jpg");
   assert.equal(resolveAttachment("falta.png", files), null);
+});
+
+test("countConnections cuenta notas distintas unidas en cualquier dirección", () => {
+  const notes = [
+    { slug: "M/A", content: "[[B]] [[b]] [[M/B|otra vez]] [[C]] [[A]] [[Falta]] ![[foto.png]]" },
+    { slug: "M/B", content: "vuelve a [[A]]" },
+    { slug: "Sub/C", content: "nada" },
+    { slug: "D", content: "sola" },
+  ];
+  assert.deepEqual(Object.fromEntries(countConnections(notes)), { "M/A": 2, "M/B": 1, "Sub/C": 1, D: 0 });
 });

@@ -10,6 +10,9 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const enc = encodeURIComponent;
 const noteHref = (slug) => `#/note/${enc(slug)}`;
 const folderHref = (path) => `#/folder/${enc(path)}`;
+// Cantidad de notas unidas a esta por [[enlaces]], en cualquier dirección (sale de /api/notes).
+const connBadge = (count = 0) =>
+  `<span class="conn${count ? "" : " none"}" title="${count ? `Conectada con ${count} nota${count === 1 ? "" : "s"}` : "Sin conexiones con otras notas"}">${count}</span>`;
 
 let notes = [];
 let currentLinks = {}; // destino de [[enlace]] -> slug resuelto (o null)
@@ -135,7 +138,7 @@ function buildTree(list) {
   const render = (node) =>
     `<ul>${Object.entries(node.dirs).map(([name, d]) =>
       `<li><details open><summary>${esc(name)}</summary>${render(d)}</details></li>`).join("")}` +
-    node.files.map((n) => `<li><a href="${noteHref(n.slug)}" data-slug="${esc(n.slug)}">${esc(n.slug.split("/").pop())}</a></li>`).join("") +
+    node.files.map((n) => `<li><a href="${noteHref(n.slug)}" data-slug="${esc(n.slug)}"><span class="name">${esc(n.slug.split("/").pop())}</span>${connBadge(n.connections)}</a></li>`).join("") +
     `</ul>`;
   return render(root);
 }
@@ -416,11 +419,12 @@ const views = {
     const q = params.get("q") || "";
     if ($("#search").value.trim() !== q) $("#search").value = q; // al entrar por un enlace o volver atrás
     const results = await api(`/api/search?q=${enc(q)}`);
+    const connections = new Map(notes.map((n) => [n.slug, n.connections]));
     if ((new URLSearchParams(location.hash.split("?")[1]).get("q") || "") !== q) return; // llegó otra búsqueda
     main.innerHTML = `<div class="page"><h1>Búsqueda</h1>
       <p class="sub">${results.length ? `${results.length} nota${results.length === 1 ? "" : "s"} con` : "Ninguna nota tiene"} “${esc(q)}”</p>
       ${results.length ? `<ul class="results">${results.map((r) => `<li>
-        <a href="${noteHref(r.slug)}">${esc(r.title)}</a>
+        <a href="${noteHref(r.slug)}">${esc(r.title)}</a>${connBadge(connections.get(r.slug))}
         <span class="where">${esc(r.slug.split("/").slice(0, -1).join(" / ") || "Bóveda")}</span>
         ${r.snippet ? `<p>${highlight(r.snippet, r.highlights)}</p>` : ""}</li>`).join("")}</ul>` : ""}</div>`;
   },
@@ -480,7 +484,7 @@ const folderCard = (f) => `<a class="folder-card" href="${folderHref(f.path)}">
   <span class="folder-name">${esc(f.name)}</span><span class="sub">${f.count} nota${f.count === 1 ? "" : "s"}</span></a>`;
 
 const noteList = (list) => `<ul class="list">${list.map((n) =>
-  `<li><a href="${noteHref(n.slug)}">${esc(n.title)}</a><span class="sub">${esc(n.slug.split("/").pop())}</span></li>`).join("")}</ul>`;
+  `<li><a href="${noteHref(n.slug)}">${esc(n.title)}</a>${connBadge(n.connections)}</li>`).join("")}</ul>`;
 
 // Migas de pan con enlace a cada carpeta: Bóveda / Sistemas Operativos / Unidad 2
 function breadcrumbs(parts) {
