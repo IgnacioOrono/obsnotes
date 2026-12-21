@@ -123,6 +123,8 @@ function renderMarkdown(md, { inline = false } = {}) {
   const html = DOMPurify.sanitize(inline ? marked.parseInline(md) : marked.parse(md));
   return html.replace(/<span data-math="(\d+)"><\/span>/g, (_, i) => mathOut[i] ?? "");
 }
+// Texto de la IA (resúmenes, observaciones): puede traer fórmulas en $…$ y algo de markdown.
+const aiText = (s) => renderMarkdown(String(s ?? ""), { inline: true });
 
 // ---------- Barra lateral ----------
 function buildTree(list) {
@@ -500,8 +502,8 @@ function aiReviewHtml(r) {
   if (!r || r.status === "pending") return `<strong>Revisión de IA:</strong> <em>analizando la propuesta…</em>`;
   if (r.status === "error") return `<strong>Revisión de IA no disponible:</strong> ${esc(r.error)}`;
   const verdict = r.verdict === "approve" ? "✅ Recomienda aprobar" : "✋ Recomienda pedir cambios";
-  return `<strong>Revisión de IA — ${verdict}</strong><p>${esc(r.summary_of_change)}</p>
-    ${r.notes?.length ? `<ul>${r.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}`;
+  return `<strong>Revisión de IA — ${verdict}</strong><p>${aiText(r.summary_of_change)}</p>
+    ${r.notes?.length ? `<ul>${r.notes.map((n) => `<li>${aiText(n)}</li>`).join("")}</ul>` : ""}`;
 }
 
 function diffHtml(parts) {
@@ -522,9 +524,9 @@ function renderSummary(slug, meta) {
   const regen = `<button class="linkbtn" id="regen">Regenerar</button>`;
   if (meta?.status === "ready") {
     box.className = "summary";
-    box.innerHTML = `<h2>Resumen</h2><p>${esc(meta.summary)}</p>
+    box.innerHTML = `<h2>Resumen</h2><p>${aiText(meta.summary)}</p>
       ${meta.review?.issues?.length ? `<details><summary>Revisión de IA: calidad ${esc(meta.review.quality)} · ${meta.review.issues.length} observación(es)</summary>
-        <ul>${meta.review.issues.map((i) => `<li>${esc(i)}</li>`).join("")}</ul></details>` : ""}
+        <ul>${meta.review.issues.map((i) => `<li>${aiText(i)}</li>`).join("")}</ul></details>` : ""}
       <div class="meta">Generado por ${esc(meta.model)} · ${fmtDate(meta.generatedAt)} ${regen}</div>`;
   } else if (meta?.status === "error") {
     box.className = "summary pending";

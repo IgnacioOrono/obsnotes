@@ -45,6 +45,7 @@ Un solo proceso Express (`server/app.js`, que exporta `createApp`; `server/index
 - Expone `reviewArticle` (resumen + calidad + observaciones) y `reviewProposal` (veredicto approve/request_changes + notas).
 - Usa salida estructurada (`output_config.format` con `json_schema`), `effort: "medium"` y el fallback del lado del servidor (`betas: ["server-side-fallback-2026-07-01"]`, `fallbacks: "default"`).
 - Revisa `stop_reason` antes de leer la respuesta.
+- Sus textos (resumen, observaciones, notas de propuestas) se muestran con `aiText`, que es markdown en línea con fórmulas; por eso el system prompt le pide escribir las fórmulas en `$…$`.
 - El contenido del usuario va entre etiquetas XML y el system prompt indica tratarlo como dato, no como instrucciones.
 - Las llamadas corren en segundo plano (`queueSummary` / `queueProposalReview` en `app.js`): la API responde enseguida y el frontend consulta cada 2 s mientras el estado sea `pending`.
 
