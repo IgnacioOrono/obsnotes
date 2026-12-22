@@ -36,9 +36,10 @@ node --test --test-name-pattern="carpeta"   # tests que coincidan con un nombre
 | `public/index.html` | Estructura fija: barra lateral (marca, búsqueda, árbol), `<main>` y el panel Brain. |
 | `public/app.js` | SPA: router por hash, vistas, extensiones de `marked` para la sintaxis de Obsidian, árbol de carpetas, búsqueda y Brain. |
 | `public/math.js` | Extensiones de `marked` para LaTeX. No usa el DOM, así que se testea en node. |
+| `public/highlight.js` | Resaltado de sintaxis de Python (`tokenizePython`, `highlightPython`): una expresión regular parte el texto en piezas y cada una va en un `<span class="tok-…">`, todo escapado. Sin DOM ni dependencias, testeado. |
 | `public/graph.js` | El Brain: `rememberNote` y `brainGraph` (qué se abrió y qué uniones hay), `createSimulation` (fuerzas), todos sin DOM y testeados, y `mountGraph` (dibujo en `<canvas>` e interacción). |
 | `public/styles.css` | Todo el estilo. Colores en variables de `:root`. |
-| `test/` | `api.test.js` (HTTP de punta a punta), `vault.test.js`, `search.test.js`, `math.test.js`, `graph.test.js`; `helpers.js` trae `startApp`. |
+| `test/` | `api.test.js` (HTTP de punta a punta), `vault.test.js`, `search.test.js`, `math.test.js`, `highlight.test.js`, `graph.test.js`; `helpers.js` trae `startApp`. |
 
 ## Datos: todo en archivos, sin base de datos
 
