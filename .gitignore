@@ -1,9 +1,29 @@
-node_modules/
-# Versión estática generada con npm run build
-dist/
-# Los apuntes (se suben desde la app o se copian acá)
+# Los apuntes son privados: se copian a mano y no van al repo
 vault/*
 !vault/.gitkeep
-# Datos de versiones anteriores (propuestas, historial, resúmenes): ya no se usan
+
+# Datos de versiones anteriores (ya no se usan)
 data/
+
+# Sitio estático generado con npm run build (se publica en su propio repo)
+dist/
+
+# Dependencias
+node_modules/
+
+# Configuración local y secretos
 .env
+.env.*
+.claude/settings.local.json
+
+# Registros
+*.log
+npm-debug.log*
+
+# Archivos del sistema y de editores
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
