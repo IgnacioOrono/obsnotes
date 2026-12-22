@@ -12,6 +12,23 @@
   --accent-soft: light-dark(#efe9fc, #2f2742);
   --missing: light-dark(#c2304a, #f6849a);
   --graph-edge: light-dark(#d9d4e6, #403c4d);
+  /* Código: panel oscuro como un editor (también en modo claro, para que se distinga del texto)
+     y colores pastel por tipo de pieza (public/highlight.js). */
+  --code-bg: light-dark(#2b2838, #18171d);
+  --code-head: light-dark(#353142, #222028);
+  --code-edge: light-dark(transparent, #34313f);
+  --code-text: #e7e4f0;
+  --code-muted: #8a85a0;
+  --code-line-no: #635e78;
+  --tok-keyword: #cfb0ff;
+  --tok-def: #8fbfff;
+  --tok-call: #a9d0ff;
+  --tok-builtin: #84ddd2;
+  --tok-string: #b7e6a1;
+  --tok-number: #ffc49c;
+  --tok-constant: #ffa9c6;
+  --tok-decorator: #f6d88e;
+  --tok-op: #f2b5dd;
   --brain-w: 360px;
   --radius: 12px;
   /* Tipografía de publicación científica: STIX Two (la de las revistas técnicas, combina con
@@ -109,10 +126,33 @@ main { padding: 48px clamp(20px, 6vw, 80px); outline: none; }
 .prose h4 { font-size: 1rem; text-transform: none; color: var(--muted); }
 .prose :is(table, .callout-title, figcaption) { font-family: var(--font); }
 .prose code { font: .8em var(--mono); background: var(--panel); color: var(--accent-strong); padding: .12em .4em; border-radius: 6px; }
-.prose pre { background: var(--panel); border-radius: var(--radius); padding: 14px 18px; overflow: auto; }
-.prose pre code { background: none; padding: 0; color: var(--text); font-variant-ligatures: none; } /* "<=" se ve como se escribe, no como ≤ */
-/* Archivo de código (.py) mostrado entero como bloque. */
-.prose .code-file { tab-size: 4; line-height: 1.45; margin: 0; }
+.prose pre { background: var(--code-bg); box-shadow: inset 0 0 0 1px var(--code-edge); border-radius: var(--radius); padding: 14px 18px; overflow: auto; line-height: 1.5; tab-size: 4; }
+.prose pre code { background: none; padding: 0; color: var(--code-text); font-variant-ligatures: none; } /* "<=" se ve como se escribe, no como ≤ */
+.tok-keyword { color: var(--tok-keyword); }
+.tok-def { color: var(--tok-def); font-weight: 650; }
+.tok-call { color: var(--tok-call); }
+.tok-builtin { color: var(--tok-builtin); }
+.tok-string { color: var(--tok-string); }
+.tok-number { color: var(--tok-number); }
+.tok-constant { color: var(--tok-constant); }
+.tok-decorator { color: var(--tok-decorator); }
+.tok-op { color: var(--tok-op); }
+.tok-comment { color: var(--code-muted); font-style: italic; }
+/* Archivo de código (.py, .txt) mostrado entero: barra con el lenguaje y líneas numeradas. */
+.prose .code-file { margin: 0; border-radius: var(--radius); overflow: hidden; background: var(--code-bg); box-shadow: inset 0 0 0 1px var(--code-edge); }
+.prose .code-file pre { box-shadow: none; }
+.prose .code-file figcaption {
+  display: flex; justify-content: space-between; gap: 12px;
+  padding: 7px 18px; background: var(--code-head); color: var(--code-muted); font-size: 12.5px;
+}
+.prose .code-file .code-lang { color: var(--tok-keyword); font-weight: 600; letter-spacing: .02em; }
+.prose .code-file pre { margin: 0; border-radius: 0; padding: 12px 18px 14px 0; }
+.prose .numbered { counter-reset: line; }
+.prose .numbered .line::before {
+  counter-increment: line; content: counter(line);
+  display: inline-block; width: 4.2ch; margin-right: 1.6ch; padding-right: .6ch;
+  text-align: right; color: var(--code-line-no); user-select: none;
+}
 .prose blockquote { margin: 1em 0; padding: .3em 1.1em; border-left: 3px solid var(--accent-soft); color: var(--muted); border-radius: 2px; }
 .prose strong { font-weight: 650; }
 .prose hr { border: 0; height: 1px; background: var(--border); margin: 2em 0; }

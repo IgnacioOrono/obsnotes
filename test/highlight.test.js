@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { tokenizePython, highlightPython } from "../public/highlight.js";
+import { tokenizePython, highlightPython, highlightCode, canHighlight } from "../public/highlight.js";
 
 // Solo las piezas con tipo, como "tipo:texto", para comparar fácil.
 const kinds = (src) => tokenizePython(src).filter((t) => t.type).map((t) => `${t.type}:${t.text}`);
@@ -41,4 +41,13 @@ test("el HTML escapa todo y numera las líneas cortando las piezas largas", () =
     '<span class="line"><span class="tok-string">b&quot;&quot;&quot;</span></span>\n' +
     '<span class="line"><span class="tok-keyword">pass</span></span>');
   assert.equal(highlightPython("a\r\n\r\nb", { lines: true }), '<span class="line">a</span>\n<span class="line"></span>\n<span class="line">b</span>');
+});
+
+test("otros lenguajes solo se escapan, también con líneas numeradas", () => {
+  assert.equal(highlightCode("if <x>", "text"), "if &lt;x&gt;");
+  assert.equal(highlightCode("1;2\n3;4\n", "text", { lines: true }), '<span class="line">1;2</span>\n<span class="line">3;4</span>');
+  assert.equal(highlightCode("def f", "PY"), highlightPython("def f"));
+  assert.equal(canHighlight("python"), true);
+  assert.equal(canHighlight("c"), false);
+  assert.equal(canHighlight(undefined), false);
 });

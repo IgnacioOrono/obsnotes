@@ -3,6 +3,7 @@ import DOMPurify from "/vendor/dompurify/purify.es.mjs";
 import katex from "/vendor/katex/katex.mjs";
 import { KATEX_MACROS, mathExtensions } from "/math.js";
 import { mountGraph, rememberNote, brainGraph } from "/graph.js";
+import { highlightCode, canHighlight } from "/highlight.js";
 
 const $ = (sel) => document.querySelector(sel);
 const main = $("#main");
@@ -52,6 +53,14 @@ const renderMath = (tex, displayMode) => {
 
 // Sintaxis de Obsidian como extensiones de marked, así no se procesa dentro del código.
 marked.use({
+  // Los bloques ```python se resaltan con colores; los demás quedan como los arma marked.
+  renderer: {
+    code({ text, lang }) {
+      const name = (lang ?? "").trim().split(/\s+/)[0];
+      if (!canHighlight(name)) return false;
+      return `<pre><code class="language-${esc(name.toLowerCase())}">${highlightCode(text, name)}</code></pre>\n`;
+    },
+  },
   extensions: [...mathExtensions(renderMath), {
     // ![[imagen.png]], ![[imagen.png|300]] (ancho) o ![[imagen.png|texto alternativo]]; ![[Nota]] queda como enlace.
     name: "embed",
@@ -280,7 +289,7 @@ $("#search").addEventListener("keydown", (e) => {
 });
 
 // ---------- Vistas ----------
-const CODE_NAMES = { python: "Código Python", text: "Texto plano" };
+const CODE_NAMES = { python: "Python", text: "Texto" };
 
 const views = {
   async home() {
@@ -336,11 +345,15 @@ const views = {
     currentEmbeds = note.embeds ?? {};
     setFocus({ slug: note.slug, title: note.title, links: Object.values(note.links) });
 
-    // Un archivo de código (.py) se muestra como texto escapado, igual que un bloque de código
-    // de markdown: nunca pasa por marked ni se ejecuta.
+    // Un archivo de código (.py) se muestra resaltado y con las líneas numeradas, en un bloque
+    // como los de markdown: highlightCode escapa todo, nunca pasa por marked ni se ejecuta.
+    const lineCount = note.content.replace(/\r?\n$/, "").split("\n").length;
     const body = note.code
-      ? `<h1>${esc(note.title)}</h1><p class="sub">${esc(CODE_NAMES[note.code] ?? note.code)}</p>
-        <div class="prose"><pre class="code-file"><code>${esc(note.content)}</code></pre></div>`
+      ? `<h1>${esc(note.title)}</h1>
+        <div class="prose"><figure class="code-file">
+          <figcaption><span class="code-lang">${esc(CODE_NAMES[note.code] ?? note.code)}</span><span>${lineCount} línea${lineCount === 1 ? "" : "s"}</span></figcaption>
+          <pre><code class="numbered">${highlightCode(note.content, note.code, { lines: true })}</code></pre>
+        </figure></div>`
       : `<div class="prose">${renderMarkdown(note.content)}</div>`;
     main.innerHTML = `<article class="page">
       ${breadcrumbs(note.slug.split("/").slice(0, -1))}

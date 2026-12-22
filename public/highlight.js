@@ -55,12 +55,16 @@ export function tokenizePython(src) {
   return out;
 }
 
+// Lenguajes que se resaltan; con cualquier otro, highlightCode solo escapa el texto.
+const LANGS = { python: "python", py: "python" };
+export const canHighlight = (lang) => Boolean(LANGS[String(lang ?? "").toLowerCase()]);
+
 // HTML resaltado. Con lines: true cada línea va en su <span class="line"> (para numerarlas con
 // CSS); una pieza que ocupa varias líneas, como una cadena triple, se corta en cada salto.
-export function highlightPython(src, { lines = false } = {}) {
+export function highlightCode(src, lang, { lines = false } = {}) {
   const text = src.replace(/\r\n?/g, "\n").replace(/\n$/, "");
   const span = (type, s) => (type && s ? `<span class="tok-${type}">${esc(s)}</span>` : esc(s));
-  const tokens = tokenizePython(text);
+  const tokens = canHighlight(lang) ? tokenizePython(text) : [{ type: null, text }];
   if (!lines) return tokens.map((t) => span(t.type, t.text)).join("");
   const rows = [[]];
   for (const t of tokens) {
@@ -71,3 +75,5 @@ export function highlightPython(src, { lines = false } = {}) {
   }
   return rows.map((r) => `<span class="line">${r.join("")}</span>`).join("\n");
 }
+
+export const highlightPython = (src, opts) => highlightCode(src, "python", opts);

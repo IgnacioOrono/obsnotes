@@ -64,7 +64,7 @@ Todo está en `vault/` (en `.gitignore`). `data/` es de versiones anteriores y y
 ## Frontend (`public/app.js`)
 
 - **Router por hash** (`route()` → objeto `views`): `#/`, `#/folder/<ruta>`, `#/note/<slug>`, `#/search?q=`. Cada vista reemplaza `main.innerHTML`.
-- **Código**: si la nota trae `code`, `views.note` muestra el nombre, el lenguaje y el contenido escapado con `esc()` en un `<pre class="code-file">`, con el mismo aspecto que un bloque de código de markdown. No pasa por `marked` ni se ejecuta nada.
+- **Código**: si la nota trae `code`, `views.note` lo muestra en un `<figure class="code-file">` con una barra (lenguaje y cantidad de líneas) y las líneas numeradas por CSS (`.numbered .line::before`). `highlightCode` (`public/highlight.js`) escapa todo el texto y, si es Python, lo resalta con colores; un `.txt` solo se escapa. No pasa por `marked` ni se ejecuta nada. Los bloques ```` ```python ```` (o `py`) del markdown usan el mismo resaltador, desde el `renderer.code` de `marked`; los de otros lenguajes quedan sin colores.
 - **Markdown**: `renderMarkdown(md)` = `marked` + `DOMPurify` + fórmulas. La sintaxis de Obsidian son extensiones de `marked`, así que nunca se procesa dentro de bloques de código:
   - `[[Destino|alias]]` y `[[Destino#sección]]`: se resuelven con el mapa `links` del servidor (`currentLinks`). `resolveLink` hace coincidir la ruta exacta y después el nombre de archivo sin distinguir mayúsculas, como Obsidian. Los inexistentes se ven en rojo y no son enlaces.
   - `![[imagen.png|ancho]]`: se resuelve por nombre de archivo en cualquier carpeta con el mapa `embeds` (`currentEmbeds`); si falta se muestra un aviso. `extractLinks` ignora las imágenes.
@@ -88,6 +88,7 @@ Todo está en `vault/` (en `.gitignore`). `data/` es de versiones anteriores y y
 Interfaz suave y redondeada, con el violeta de Obsidian como acento, pocas líneas divisorias y columna estrecha; el texto de las notas se lee como un artículo científico.
 
 - **Colores**: variables CSS en `:root` de `public/styles.css`, con `light-dark()` para el modo oscuro. No uses colores sueltos: agregá una variable.
+- **Código**: todo `<pre>` es un panel oscuro tipo editor (`--code-bg`, también en modo claro, para que se distinga del texto), con colores pastel por tipo de pieza (`--tok-keyword`, `--tok-string`…; las clases `.tok-*` salen de `highlight.js`).
 - **Tipografía** (variables, servidas desde `node_modules/@fontsource-variable` en `/vendor/fonts/<nombre>`):
   - `--font-text`: STIX Two Text, solo para `.prose` (el cuerpo de las notas), a 18,5 px con guiones automáticos. Es la tipografía de las publicaciones técnicas y combina con las fórmulas de KaTeX.
   - `--font` / `--font-ui`: IBM Plex Sans, para títulos, tablas, títulos de callouts y toda la interfaz. Llega hasta peso 700: no uses 750 u 800.
