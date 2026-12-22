@@ -1,6 +1,6 @@
 # ObsNotes
 
-Visor web para leer apuntes escritos en [Obsidian](https://obsidian.md). Cada materia es una carpeta de notas: se navegan por carpetas, se siguen los enlaces `[[...]]` entre notas y se busca en todo el contenido. Es de solo lectura: los apuntes se escriben en Obsidian y la app solo los muestra.
+Web para leer apuntes escritos en [Obsidian](https://obsidian.md). Cada materia es una carpeta de notas: se navegan por carpetas, se siguen los enlaces `[[...]]` entre notas y se busca en todo el contenido. Es de solo lectura: los apuntes se escriben en Obsidian y la app solo los muestra.
 
 ![Una nota de ObsNotes, con el árbol de carpetas a la izquierda y el Brain a la derecha](docs/captura.png)
 
@@ -43,27 +43,3 @@ vault/
 |---|---|
 | `PORT` | Puerto del servidor (por defecto, 3000). |
 | `VAULT_DIR` | Otra carpeta de apuntes en lugar de `vault/`. |
-
-## Publicar en GitHub Pages
-
-GitHub Pages solo sirve archivos, así que primero se genera una versión estática que funciona sin servidor:
-
-```bash
-npm run build
-```
-
-Eso deja el sitio en `dist/`. Solo incluye las imágenes que alguna nota muestra. Para publicarlo:
-
-1. Crear un repositorio en GitHub y subir el contenido de `dist/`.
-2. En el repositorio, ir a **Settings → Pages**, elegir **Deploy from a branch** y la rama `main`, carpeta `/ (root)`.
-3. A los pocos minutos queda en `https://<usuario>.github.io/<repositorio>/`.
-
-Para actualizarlo, volver a correr `npm run build` y subir de nuevo el contenido de `dist/`. Todo lo que queda en `dist/` es público.
-
-## Desarrollo
-
-```bash
-npm test
-```
-
-Express y JavaScript sin bundler. El resaltado de código, la búsqueda y el grafo son propios y no tienen dependencias. [marked](https://marked.js.org), [DOMPurify](https://github.com/cure53/DOMPurify) y [KaTeX](https://katex.org) se sirven desde `node_modules`.
