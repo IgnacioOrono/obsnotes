@@ -146,6 +146,19 @@ main { padding: 48px clamp(20px, 6vw, 80px); outline: none; }
   padding: 7px 18px; background: var(--code-head); color: var(--code-muted); font-size: 12.5px;
 }
 .prose .code-file .code-lang { color: var(--tok-keyword); font-weight: 600; letter-spacing: .02em; }
+.prose .code-file .code-meta { display: flex; align-items: center; gap: 12px; }
+/* Botón «Copiar»: discreto sobre el panel oscuro. En los bloques de markdown aparece al pasar
+   el mouse (o siempre, en pantallas táctiles). */
+.prose .copy-code {
+  font: 600 12px var(--font-ui); padding: 3px 10px; border-radius: 999px;
+  background: transparent; color: var(--code-muted); border: 1px solid var(--code-line-no);
+}
+.prose .copy-code:hover, .prose .copy-code:focus-visible { background: var(--code-head); color: var(--code-text); border-color: var(--code-muted); }
+.prose .copy-code.done { color: var(--tok-string); border-color: var(--tok-string); }
+.prose .code-block { position: relative; }
+.prose .code-block > .copy-code { position: absolute; top: 9px; right: 10px; z-index: 1; background: var(--code-bg); opacity: 0; transition: opacity .15s; }
+.prose .code-block:hover > .copy-code, .prose .code-block > .copy-code:focus-visible, .prose .code-block > .copy-code.done { opacity: 1; }
+@media (hover: none) { .prose .code-block > .copy-code { opacity: 1; } }
 .prose .code-file pre { margin: 0; border-radius: 0; padding: 12px 18px 14px 0; }
 .prose .numbered { counter-reset: line; }
 .prose .numbered .line::before {

@@ -351,7 +351,7 @@ const views = {
     const body = note.code
       ? `<h1>${esc(note.title)}</h1>
         <div class="prose"><figure class="code-file">
-          <figcaption><span class="code-lang">${esc(CODE_NAMES[note.code] ?? note.code)}</span><span>${lineCount} línea${lineCount === 1 ? "" : "s"}</span></figcaption>
+          <figcaption><span class="code-lang">${esc(CODE_NAMES[note.code] ?? note.code)}</span><span class="code-meta">${lineCount} línea${lineCount === 1 ? "" : "s"}${COPY_BUTTON}</span></figcaption>
           <pre><code class="numbered">${highlightCode(note.content, note.code, { lines: true })}</code></pre>
         </figure></div>`
       : `<div class="prose">${renderMarkdown(note.content)}</div>`;
@@ -361,9 +361,55 @@ const views = {
       ${note.backlinks.length ? `<section class="backlinks"><h2>Enlazado desde</h2><ul>${note.backlinks.map((b) =>
         `<li><a href="${noteHref(b.slug)}">${esc(b.title)}</a></li>`).join("")}</ul></section>` : ""}
     </article>`;
+    addCopyButtons(main);
   },
 
 };
+
+// ---------- Copiar código ----------
+// Cada bloque de código lleva un botón «Copiar»: el de un archivo .py/.txt va en su barra y el de
+// un bloque de markdown, arriba a la derecha. Se copia el textContent del <code>, que no incluye
+// los números de línea (son ::before de CSS).
+const COPY_BUTTON = `<button type="button" class="copy-code" title="Copiar el código">Copiar</button>`;
+
+function addCopyButtons(root) {
+  for (const pre of root.querySelectorAll(".prose pre:not(.code-file pre)")) {
+    const box = document.createElement("div");
+    box.className = "code-block";
+    pre.replaceWith(box);
+    box.append(pre);
+    box.insertAdjacentHTML("afterbegin", COPY_BUTTON);
+  }
+}
+
+// navigator.clipboard solo existe en contextos seguros (https o localhost); si la página se abre
+// por http desde otra máquina, se copia seleccionando el texto con execCommand.
+async function copyText(text) {
+  if (navigator.clipboard && isSecureContext) return navigator.clipboard.writeText(text);
+  const area = Object.assign(document.createElement("textarea"), { value: text, readOnly: true });
+  area.style.cssText = "position:fixed;opacity:0;pointer-events:none";
+  document.body.append(area);
+  area.select();
+  const ok = document.execCommand("copy");
+  area.remove();
+  if (!ok) throw new Error("No se pudo copiar");
+}
+
+main.addEventListener("click", async (e) => {
+  const button = e.target.closest(".copy-code");
+  if (!button) return;
+  const code = button.closest(".code-file, .code-block")?.querySelector("pre");
+  if (!code) return;
+  clearTimeout(button._reset);
+  try {
+    await copyText(code.textContent);
+    button.textContent = "Copiado ✓";
+    button.classList.add("done");
+  } catch {
+    button.textContent = "No se pudo copiar";
+  }
+  button._reset = setTimeout(() => { button.textContent = "Copiar"; button.classList.remove("done"); }, 1600);
+});
 
 // Texto con <mark> en las posiciones [inicio, fin] que marcó el servidor.
 function highlight(text, ranges) {
