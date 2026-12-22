@@ -1,8 +1,8 @@
 # ObsNotes
 
-Visor de apuntes estilo Obsidian, de solo lectura. Cada materia es una carpeta de notas en `vault/`: se leen, se buscan y se navegan por sus enlaces `[[...]]`
+Visor de apuntes estilo Obsidian, de solo lectura. Qué hace y cómo se usa está en el [README](README.md); acá va lo necesario para trabajar en el código.
 
-## Uso
+## Comandos
 
 ```bash
 npm install
