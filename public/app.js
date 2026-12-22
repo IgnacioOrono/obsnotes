@@ -298,8 +298,8 @@ const views = {
     main.innerHTML = `<div class="page">
       ${breadcrumbs(path.split("/").slice(0, -1))}
       <h1>${esc(path.split("/").pop())}</h1>
-      ${files.length ? noteList(files) : ""}
-      ${folders.length ? `<div class="folders">${folders.map(folderCard).join("")}</div>` : ""}
+      ${files.length ? `${folders.length ? "<h2>Notas</h2>" : ""}${noteList(files)}` : ""}
+      ${folders.length ? `${files.length ? "<h2>Carpetas</h2>" : ""}<div class="folders">${folders.map(folderCard).join("")}</div>` : ""}
     </div>`;
   },
 
