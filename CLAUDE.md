@@ -50,5 +50,7 @@ El sitio estático tiene las mismas respuestas en archivos JSON (`data/`). Las g
 
 - **Rutas**: todo texto que se convierte en ruta pasa por `normalizeSlug` o `normalizeAttachmentPath`. No armar rutas a mano.
 - **HTML**: el markdown pasa por DOMPurify y el texto interpolado por `esc()`. Las fórmulas se insertan después de sanitizar (DOMPurify rompe el MathML de KaTeX), lo cual es seguro solo con KaTeX sin `trust`.
+- **Solo lectura**: ninguna ruta escribe en disco. Si alguna vez se agrega una, necesita autenticación.
+- **Dependencias del navegador**: desde `node_modules`, agregándolas a `VENDOR`. Nunca desde un CDN.
 - **Estilo**: colores en variables de `:root` (con `light-dark()` para el modo oscuro), nunca sueltos. Tipografías: STIX Two Text para el texto de las notas, IBM Plex Sans (hasta peso 700) para la interfaz y JetBrains Mono para el código.
 
