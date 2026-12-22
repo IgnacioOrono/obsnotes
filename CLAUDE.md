@@ -46,6 +46,7 @@ Todo está en `vault/` (en `.gitignore`). `data/` es de versiones anteriores y y
 
 - `vault/**/*.md`: los artículos, markdown plano compatible con Obsidian. El **slug** es la ruta relativa sin `.md` (`Carpeta/Nota`). Las carpetas no se guardan aparte: salen de los slugs.
 - `vault/**/*.{py,txt}`: archivos de código (y los datos de texto que usan), que se muestran como notas de solo lectura. El slug **conserva la extensión** (`Clases/4_12.py`) y el título es el nombre del archivo. `codeLanguage` decide cuáles son (`CODE_LANGS` en `vault.js`): para sumar otro lenguaje se agrega ahí y en `CODE_NAMES` de `app.js`. Nunca se analizan sus enlaces (`linksOf`), porque Python como `[[1, 2]]` parecería un `[[enlace]]`; una nota sí puede enlazarlos (`[[4_12.py]]`).
+- `vault/materias.json` (opcional, escrito a mano): datos de las carpetas de primer nivel, por ahora el año en que se cursó cada materia: `{ "Sistemas Operativos": { "año": 2026 } }`. `folderInfo` en `vault.js` lo lee en cada pedido y descarta lo que no sea un año entero; si falta o está mal escrito devuelve `{}`. No es una nota.
 - Las notas se ordenan con `naturalCompare` (en español y con números por su valor: `4_12` antes que `10_01`).
 - `vault/**/*.{png,jpg,gif,webp,avif,bmp}`: imágenes adjuntas. SVG queda afuera a propósito porque puede llevar scripts.
 
@@ -55,6 +56,7 @@ Todo está en `vault/` (en `.gitignore`). `data/` es de versiones anteriores y y
 |---|---|
 | `GET /api/notes` | `[{ slug, title, connections }]` de todas las notas. `connections` = cuántas notas distintas están unidas a esta por un `[[enlace]]` en cualquier dirección (`countConnections` en `vault.js`, la misma idea que las uniones del Brain). |
 | `GET /api/note?slug=` | La nota (`slug`, `title`, `content` y, si es código, `code`: `"python"` o `"text"`) con `links` (destino → slug o `null`), `embeds` (imagen → ruta o `null`) y `backlinks`. |
+| `GET /api/folders` | `{ carpeta: { año } }` desde `vault/materias.json`. |
 | `GET /api/search?q=` | `[{ slug, title, snippet, highlights: [[inicio, fin]…] }]`. Todas las palabras tienen que aparecer (título, ruta o texto), sin importar tildes ni mayúsculas; primero las que coinciden en el título. El fragmento es texto plano, sin el título. |
 | `GET /files/<ruta>` | Sirve una imagen del vault. |
 
@@ -77,7 +79,7 @@ Todo está en `vault/` (en `.gitignore`). `data/` es de versiones anteriores y y
   - En el canvas los colores se leen de las variables CSS a través de un elemento sonda, porque `light-dark()` no se resuelve con `getPropertyValue`.
 - **Búsqueda**: busca mientras se escribe (pausa de 200 ms), Enter al instante, Escape limpia. Solo la primera búsqueda agrega una entrada al historial; las siguientes la reemplazan. `route()` no le saca el foco al campo de búsqueda (antes lo hacía y se perdía lo que se seguía escribiendo). Los resultados resaltan con `<mark>` las posiciones que manda el servidor (`highlight()`).
 - **Árbol de la barra lateral** (`buildTree`, `markCurrent`): las carpetas arrancan cerradas y se abre solo la que se toca. Dentro de cada carpeta, las notas sueltas van antes que las subcarpetas (también en la vista de carpeta), para que una nota principal como un «(main)» o un «Índice» quede arriba. Las que abre el lector se recuerdan en `localStorage` (`carpetas-abiertas`, vía el evento `toggle` escuchado en captura). Al abrir una nota o una carpeta se despliega el camino hasta ella con `data-auto`, que no se guarda.
-- **Portada y carpetas**: las carpetas de primer nivel se muestran como tarjetas. En la vista de una carpeta van primero las notas y después las subcarpetas; si hay de las dos, cada bloque lleva su subtítulo («Notas», «Carpetas») y la lista tiene margen abajo para no pegarse a las tarjetas. `folderContents(ruta)` calcula subcarpetas y notas a partir de la lista `notes`.
+- **Portada y carpetas**: las carpetas de primer nivel se muestran como tarjetas. En la vista de una carpeta van primero las notas y después las subcarpetas; si hay de las dos, cada bloque lleva su subtítulo («Notas», «Carpetas») y la lista tiene margen abajo para no pegarse a las tarjetas. `folderContents(ruta)` calcula subcarpetas y notas a partir de la lista `notes`. El año de cursada (`folderInfo`, de `GET /api/folders`, que `refreshSidebar` pide junto con las notas) se ve tenue debajo del nombre, en la tarjeta de la portada y bajo el título de la carpeta.
 - **Conexiones**: `connBadge(n)` muestra el número de conexiones como una pastilla al lado de cada nota en el árbol, las listas y los resultados de búsqueda; las que tienen 0 se ven tenues (notas aisladas).
 
 ## Estilo visual

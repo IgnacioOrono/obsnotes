@@ -47,6 +47,16 @@ test("los .py se leen como código: tal cual, sin enlaces y en orden natural", a
   assert.match(found[0].snippet, /^# comentario, no título m = \[\[1, 2\]\]/);
 });
 
+test("/api/folders da el año de cada materia desde vault/materias.json", async (t) => {
+  const { req, write } = await startApp(t);
+  assert.deepEqual((await req("GET", "/api/folders")).body, {}); // sin archivo
+  await write({ "materias.json": "{ roto" });
+  assert.deepEqual((await req("GET", "/api/folders")).body, {});
+  await write({ "materias.json": JSON.stringify({ SO: { año: 2026 }, Mal: { año: "2025" }, Raro: 3, AyED: { año: 2024, otro: "<b>" } }) });
+  assert.deepEqual((await req("GET", "/api/folders")).body, { SO: { año: 2026 }, AyED: { año: 2024 } });
+  assert.deepEqual((await req("GET", "/api/notes")).body, []); // no es una nota
+});
+
 test("los cambios en el vault se ven sin reiniciar", async (t) => {
   const { req, write } = await startApp(t);
   assert.deepEqual((await req("GET", "/api/notes")).body, []);

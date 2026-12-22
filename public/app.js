@@ -15,6 +15,8 @@ const connBadge = (count = 0) =>
   `<span class="conn${count ? "" : " none"}" title="${count ? `Conectada con ${count} nota${count === 1 ? "" : "s"}` : "Sin conexiones con otras notas"}">${count}</span>`;
 
 let notes = [];
+// Datos de las carpetas de primer nivel (GET /api/folders): { "Sistemas Operativos": { año } }.
+let folderInfo = {};
 let currentLinks = {}; // destino de [[enlace]] -> slug resuelto (o null)
 let currentEmbeds = {}; // destino de ![[imagen.png]] -> ruta del adjunto en el vault (o null)
 const IMAGE_RE = /\.(png|jpe?g|gif|webp|avif|bmp)$/i;
@@ -163,7 +165,7 @@ $("#tree").addEventListener("toggle", (e) => {
 }, true);
 
 async function refreshSidebar() {
-  notes = await api("/api/notes");
+  [notes, folderInfo] = await Promise.all([api("/api/notes"), api("/api/folders")]);
   brain.setData(brainData(), null, { animate: false }); // quita notas borradas
   const known = new Set(notes.flatMap((n) => n.slug.split("/").slice(0, -1).map((_, i, a) => a.slice(0, i + 1).join("/"))));
   openFolders = new Set([...openFolders].filter((p) => known.has(p))); // carpetas que ya no existen
@@ -300,6 +302,7 @@ const views = {
     main.innerHTML = `<div class="page">
       ${breadcrumbs(path.split("/").slice(0, -1))}
       <h1>${esc(path.split("/").pop())}</h1>
+      ${folderInfo[path]?.año ? `<p class="sub">${esc(String(folderInfo[path].año))}</p>` : ""}
       ${files.length ? `${folders.length ? "<h2>Notas</h2>" : ""}${noteList(files)}` : ""}
       ${folders.length ? `${files.length ? "<h2>Carpetas</h2>" : ""}<div class="folders">${folders.map(folderCard).join("")}</div>` : ""}
     </div>`;
@@ -377,7 +380,8 @@ function folderContents(path) {
 }
 
 const folderCard = (f) => `<a class="folder-card" href="${folderHref(f.path)}">
-  <span class="folder-name">${esc(f.name)}</span><span class="sub">${f.count} nota${f.count === 1 ? "" : "s"}</span></a>`;
+  <span class="folder-name">${esc(f.name)}</span>${folderInfo[f.path]?.año ? `<span class="year">${esc(String(folderInfo[f.path].año))}</span>` : ""}
+  <span class="sub">${f.count} nota${f.count === 1 ? "" : "s"}</span></a>`;
 
 const noteList = (list) => `<ul class="list">${list.map((n) =>
   `<li><a href="${noteHref(n.slug)}">${esc(n.title)}</a>${connBadge(n.connections)}</li>`).join("")}</ul>`;

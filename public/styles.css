@@ -172,6 +172,7 @@ details.callout > summary { cursor: pointer; }
 .folder-card:hover { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 35%, transparent); text-decoration: none; transform: translateY(-1px); }
 .folder-name { font-weight: 700; font-size: 1.08rem; line-height: 1.3; }
 .folder-card .sub { font-size: 13px; color: var(--muted); }
+.folder-card .year { font-size: 14px; color: var(--muted); margin-top: -4px; } /* año de cursada */
 .hint { font-size: 14px; color: var(--muted); margin-top: 40px; }
 .page > h2 { font-weight: 600; font-size: 1.25rem; margin: 0 0 12px; }
 

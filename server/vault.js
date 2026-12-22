@@ -165,8 +165,27 @@ export function createVault({ vaultDir }) {
     return searchNotes(notes, q);
   }
 
+  // Datos de las carpetas que el dueño escribe a mano en vault/materias.json, como el año en que
+  // cursó cada materia: { "Sistemas Operativos": { "año": 2026 } }. Se lee en cada pedido, así
+  // un cambio se ve al recargar. Si falta o está mal escrito, no hay datos: nunca rompe la app.
+  async function folderInfo() {
+    let raw;
+    try {
+      raw = JSON.parse(await fs.readFile(path.join(vaultDir, "materias.json"), "utf8"));
+    } catch {
+      return {};
+    }
+    const out = {};
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+    for (const [folder, info] of Object.entries(raw)) {
+      const año = info?.año;
+      if (Number.isInteger(año) && año >= 1900 && año <= 2200) out[folder] = { año };
+    }
+    return out;
+  }
+
   return {
-    readNote, listNotes, listSlugs: () => walk(vaultDir), backlinks, search,
+    readNote, listNotes, folderInfo, listSlugs: () => walk(vaultDir), backlinks, search,
     listAttachments,
   };
 }

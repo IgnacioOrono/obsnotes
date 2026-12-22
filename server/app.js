@@ -32,6 +32,8 @@ export function createApp({
     res.json({ ...note, links, embeds, backlinks: await vault.backlinks(slug) });
   }));
 
+  app.get("/api/folders", wrap(async (_req, res) => res.json(await vault.folderInfo())));
+
   app.get("/api/search", wrap(async (req, res) => res.json(await vault.search(String(req.query.q ?? "")))));
 
   // Imágenes del vault. sendFile con root impide salir del vault y rechaza archivos ocultos.
