@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   normalizeSlug, normalizeAttachmentPath, extractLinks, countConnections, extractEmbeds, resolveLink, resolveAttachment, titleOf,
-  codeLanguage, naturalCompare,
+  codeLanguage, naturalCompare, linkIndex, noteDetails,
 } from "../server/vault.js";
 
 test("normalizeSlug limpia rutas y quita .md", () => {
@@ -73,4 +73,22 @@ test("codeLanguage reconoce los archivos de código sin importar mayúsculas", (
 
 test("naturalCompare ordena los números por su valor", () => {
   assert.deepEqual(["10_01.py", "4_12.py", "9_17v2.py", "9_17.py"].sort(naturalCompare), ["4_12.py", "9_17.py", "9_17v2.py", "10_01.py"]);
+});
+
+test("noteDetails resuelve enlaces e imágenes y busca los backlinks", () => {
+  const notes = [
+    { slug: "M/A", title: "A", content: "[[B]] [[Falta]] ![[foto.png]] [[A]]" },
+    { slug: "M/B", title: "B", content: "nada" },
+    { slug: "M/C", title: "C", content: "[[M/B|alias]]" },
+    { slug: "M/x.py", title: "x.py", content: "v = [[B]]", code: "python" },
+  ];
+  const index = linkIndex(notes);
+  assert.deepEqual([...index.get("M/A")], ["M/B"]); // sin rotos ni a sí misma
+  assert.deepEqual([...index.get("M/x.py")], []); // el código no tiene enlaces
+  const a = noteDetails(notes[0], notes, ["adjuntos/foto.png"], index);
+  assert.deepEqual(a.links, { B: "M/B", Falta: null, A: "M/A" });
+  assert.deepEqual(a.embeds, { "foto.png": "adjuntos/foto.png" });
+  assert.deepEqual(a.backlinks, []);
+  assert.deepEqual(noteDetails(notes[1], notes, []).backlinks, [{ slug: "M/A", title: "A" }, { slug: "M/C", title: "C" }]);
+  assert.deepEqual(noteDetails(notes[3], notes, []).links, {});
 });

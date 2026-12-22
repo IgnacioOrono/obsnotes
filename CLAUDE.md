@@ -31,7 +31,7 @@ node --test --test-name-pattern="carpeta"   # tests que coincidan con un nombre
 |---|---|
 | `server/index.js` | Solo lee las variables de entorno y hace `listen`. |
 | `server/app.js` | `createApp({ vaultDir, logger })`: todas las rutas HTTP (solo lectura), los estáticos y `/vendor/*`. |
-| `server/vault.js` | Notas y adjuntos en disco. Funciones puras de rutas y enlaces: `normalizeSlug`, `normalizeAttachmentPath`, `extractLinks`, `extractEmbeds`, `resolveLink`, `resolveAttachment`, `countConnections`, `titleOf`, `codeLanguage` y `naturalCompare`. |
+| `server/vault.js` | Notas y adjuntos en disco. Funciones puras de rutas y enlaces: `normalizeSlug`, `normalizeAttachmentPath`, `extractLinks`, `extractEmbeds`, `resolveLink`, `resolveAttachment`, `linkIndex` (los enlaces resueltos de cada nota, calculados una vez), `countConnections`, `noteDetails` (la respuesta de `GET /api/note`: enlaces, imágenes y backlinks), `titleOf`, `codeLanguage` y `naturalCompare`. |
 | `server/search.js` | Búsqueda, pura y testeada: `fold` (sin tildes ni mayúsculas, mismo largo), `plainText` (markdown → texto) y `searchNotes` (el código se busca tal cual, sin `plainText`). |
 | `public/index.html` | Estructura fija: barra lateral (marca, búsqueda, árbol), `<main>` y el panel Brain. |
 | `public/app.js` | SPA: router por hash, vistas, extensiones de `marked` para la sintaxis de Obsidian, árbol de carpetas, búsqueda y Brain. |

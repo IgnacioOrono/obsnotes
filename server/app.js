@@ -1,10 +1,7 @@
 import express from "express";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  createVault, normalizeSlug, normalizeAttachmentPath,
-  extractLinks, extractEmbeds, resolveLink, resolveAttachment,
-} from "./vault.js";
+import { createVault, normalizeSlug, normalizeAttachmentPath } from "./vault.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
@@ -21,15 +18,9 @@ export function createApp({
   app.get("/api/notes", wrap(async (_req, res) => res.json(await vault.listNotes())));
 
   app.get("/api/note", wrap(async (req, res) => {
-    const slug = slugParam(req);
-    const note = await vault.readNote(slug);
+    const note = await vault.noteWithDetails(slugParam(req));
     if (!note) return res.status(404).json({ error: "nota no encontrada" });
-    const slugs = await vault.listSlugs();
-    const text = note.code ? "" : note.content; // el código no tiene enlaces ni imágenes
-    const links = Object.fromEntries(extractLinks(text).map((l) => [l, resolveLink(l, slugs)]));
-    const files = await vault.listAttachments();
-    const embeds = Object.fromEntries(extractEmbeds(text).map((e) => [e, resolveAttachment(e, files)]));
-    res.json({ ...note, links, embeds, backlinks: await vault.backlinks(slug) });
+    res.json(note);
   }));
 
   app.get("/api/folders", wrap(async (_req, res) => res.json(await vault.folderInfo())));

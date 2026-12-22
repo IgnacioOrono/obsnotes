@@ -70,18 +70,39 @@ export function resolveAttachment(target, paths) {
 // Conexiones de cada nota: cuántas notas distintas están unidas a ella por un [[enlace]] en
 // cualquier dirección (la enlaza o la enlazan), sin contarse a sí misma ni enlaces rotos.
 // Es lo mismo que las uniones del Brain, pero sobre todo el vault.
-export function countConnections(notes) {
-  const slugs = notes.map((n) => n.slug);
-  const neighbors = new Map(slugs.map((s) => [s, new Set()]));
-  for (const n of notes) {
-    for (const l of linksOf(n)) {
-      const t = resolveLink(l, slugs);
-      if (!t || t === n.slug) continue;
-      neighbors.get(n.slug).add(t);
-      neighbors.get(t).add(n.slug);
+export function countConnections(notes, index = linkIndex(notes)) {
+  const neighbors = new Map(notes.map((n) => [n.slug, new Set()]));
+  for (const [from, targets] of index) {
+    for (const t of targets) {
+      neighbors.get(from).add(t);
+      neighbors.get(t).add(from);
     }
   }
   return new Map([...neighbors].map(([s, set]) => [s, set.size]));
+}
+
+// slug -> notas a las que enlaza (ya resueltas, sin enlaces rotos ni a sí misma). Resolver cada
+// enlace es lo caro, así que se hace una sola vez y lo usan las conexiones y los backlinks.
+export function linkIndex(notes) {
+  const slugs = notes.map((n) => n.slug);
+  return new Map(notes.map((n) => [
+    n.slug,
+    new Set(linksOf(n).map((l) => resolveLink(l, slugs)).filter((t) => t && t !== n.slug)),
+  ]));
+}
+
+// Lo que devuelve GET /api/note (y el build estático): la nota con sus enlaces e imágenes
+// resueltos y las notas que la enlazan. notes son todas las notas leídas, attachments las rutas
+// de las imágenes. El código no tiene enlaces ni imágenes.
+export function noteDetails(note, notes, attachments, index = linkIndex(notes)) {
+  const slugs = notes.map((n) => n.slug);
+  const text = note.code ? "" : note.content;
+  const links = Object.fromEntries(extractLinks(text).map((l) => [l, resolveLink(l, slugs)]));
+  const embeds = Object.fromEntries(extractEmbeds(text).map((e) => [e, resolveAttachment(e, attachments)]));
+  const backlinks = notes
+    .filter((n) => index.get(n.slug)?.has(note.slug))
+    .map(({ slug, title }) => ({ slug, title }));
+  return { ...note, links, embeds, backlinks };
 }
 
 // Enlaces de una nota leída: el código no tiene, aunque algo como [[1, 2]] lo parezca.
@@ -141,30 +162,23 @@ export function createVault({ vaultDir }) {
 
   const listAttachments = () => walk(vaultDir, "", isImageName);
 
+  // Todas las notas leídas, en orden natural.
+  const readAll = async () => Promise.all((await walk(vaultDir)).sort(naturalCompare).map(readNote));
+
   async function listNotes() {
-    const slugs = (await walk(vaultDir)).sort(naturalCompare);
-    const notes = await Promise.all(slugs.map(readNote));
+    const notes = await readAll();
     const connections = countConnections(notes);
     return notes.map(({ slug, title }) => ({ slug, title, connections: connections.get(slug) }));
   }
 
-  async function backlinks(slug) {
-    const target = normalizeSlug(slug);
-    const slugs = await walk(vaultDir);
-    const out = [];
-    for (const s of slugs) {
-      if (s === target) continue;
-      const n = await readNote(s);
-      if (linksOf(n).some((l) => resolveLink(l, slugs) === target))
-        out.push({ slug: s, title: n.title });
-    }
-    return out;
+  // La nota con enlaces, imágenes y backlinks (noteDetails), o null si no existe.
+  async function noteWithDetails(slug) {
+    const note = await readNote(slug);
+    if (!note) return null;
+    return noteDetails(note, await readAll(), await listAttachments());
   }
 
-  async function search(q) {
-    const notes = await Promise.all((await walk(vaultDir)).map(readNote));
-    return searchNotes(notes, q);
-  }
+  const search = async (q) => searchNotes(await readAll(), q);
 
   // Datos de las carpetas que el dueño escribe a mano en vault/materias.json, como el año en que
   // cursó cada materia: { "Sistemas Operativos": { "año": 2026 } }. Se lee en cada pedido, así
@@ -186,7 +200,6 @@ export function createVault({ vaultDir }) {
   }
 
   return {
-    readNote, listNotes, folderInfo, listSlugs: () => walk(vaultDir), backlinks, search,
-    listAttachments,
+    readNote, readAll, listNotes, noteWithDetails, folderInfo, search, listAttachments,
   };
 }
