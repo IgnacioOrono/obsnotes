@@ -29,6 +29,8 @@
   --tok-constant: #ffa9c6;
   --tok-decorator: #f6d88e;
   --tok-op: #f2b5dd;
+  --tok-type: #ffe3a3;
+  --tok-variable: #f4a7a7;
   --brain-w: 360px;
   --radius: 12px;
   /* Tipografía de publicación científica: STIX Two (la de las revistas técnicas, combina con
@@ -137,6 +139,8 @@ main { padding: 48px clamp(20px, 6vw, 80px); outline: none; }
 .tok-constant { color: var(--tok-constant); }
 .tok-decorator { color: var(--tok-decorator); }
 .tok-op { color: var(--tok-op); }
+.tok-type { color: var(--tok-type); }
+.tok-variable { color: var(--tok-variable); }
 .tok-comment { color: var(--code-muted); font-style: italic; }
 /* Archivo de código (.py, .txt) mostrado entero: barra con el lenguaje y líneas numeradas. */
 .prose .code-file { margin: 0; border-radius: var(--radius); overflow: hidden; background: var(--code-bg); box-shadow: inset 0 0 0 1px var(--code-edge); }
