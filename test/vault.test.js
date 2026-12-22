@@ -65,6 +65,9 @@ test("countConnections cuenta notas distintas unidas en cualquier dirección", (
 test("codeLanguage reconoce los archivos de código sin importar mayúsculas", () => {
   assert.equal(codeLanguage("Clases/4_30.PY"), "python");
   assert.equal(codeLanguage("horno.txt"), "text");
+  assert.equal(codeLanguage("Práctica/Piratas.hs"), "haskell");
+  assert.equal(codeLanguage("familia.pl"), "prolog");
+  for (const w of ["naves.wlk", "tests.wtest", "juego.wpgm"]) assert.equal(codeLanguage(w), "wollok", w);
   for (const other of ["nota.md", "foto.png", "x.py.bak", "script.js"]) assert.equal(codeLanguage(other), null, other);
 });
 

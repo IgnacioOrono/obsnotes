@@ -289,7 +289,7 @@ $("#search").addEventListener("keydown", (e) => {
 });
 
 // ---------- Vistas ----------
-const CODE_NAMES = { python: "Python", text: "Texto" };
+const CODE_NAMES = { python: "Python", haskell: "Haskell", prolog: "Prolog", wollok: "Wollok", text: "Texto" };
 
 const views = {
   async home() {

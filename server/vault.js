@@ -24,7 +24,8 @@ export function normalizeSlug(input) {
 
 // Archivos de código que se muestran como notas: el slug conserva la extensión
 // ("Clases/4_12.py") y el contenido se ve tal cual, como un bloque de código. Nunca se ejecutan.
-const CODE_LANGS = { py: "python", txt: "text" };
+// .pl es Prolog (no Perl) y .wlk/.wtest/.wpgm son los archivos de Wollok: código, tests y programas.
+const CODE_LANGS = { py: "python", hs: "haskell", pl: "prolog", wlk: "wollok", wtest: "wollok", wpgm: "wollok", txt: "text" };
 const CODE_RE = new RegExp(`\\.(${Object.keys(CODE_LANGS).join("|")})$`, "i");
 export const codeLanguage = (name) => CODE_LANGS[name.match(CODE_RE)?.[1].toLowerCase()] ?? null;
 

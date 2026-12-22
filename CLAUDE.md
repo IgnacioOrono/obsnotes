@@ -46,7 +46,7 @@ node --test --test-name-pattern="carpeta"   # tests que coincidan con un nombre
 Todo está en `vault/` (en `.gitignore`). `data/` es de versiones anteriores y ya no se lee.
 
 - `vault/**/*.md`: los artículos, markdown plano compatible con Obsidian. El **slug** es la ruta relativa sin `.md` (`Carpeta/Nota`). Las carpetas no se guardan aparte: salen de los slugs.
-- `vault/**/*.{py,txt}`: archivos de código (y los datos de texto que usan), que se muestran como notas de solo lectura. El slug **conserva la extensión** (`Clases/4_12.py`) y el título es el nombre del archivo. `codeLanguage` decide cuáles son (`CODE_LANGS` en `vault.js`): para sumar otro lenguaje se agrega ahí y en `CODE_NAMES` de `app.js`. Nunca se analizan sus enlaces (`linksOf`), porque Python como `[[1, 2]]` parecería un `[[enlace]]`; una nota sí puede enlazarlos (`[[4_12.py]]`).
+- `vault/**/*.{py,hs,pl,wlk,wtest,wpgm,txt}`: archivos de código (Python, Haskell, Prolog, Wollok y los datos de texto que usan), que se muestran como notas de solo lectura. El slug **conserva la extensión** (`Clases/4_12.py`) y el título es el nombre del archivo. `codeLanguage` decide cuáles son (`CODE_LANGS` en `vault.js`): para sumar otro lenguaje se agrega ahí y en `CODE_NAMES` de `app.js`. Nunca se analizan sus enlaces (`linksOf`), porque Python como `[[1, 2]]` parecería un `[[enlace]]`; una nota sí puede enlazarlos (`[[4_12.py]]`).
 - `vault/materias.json` (opcional, escrito a mano): datos de las carpetas de primer nivel, por ahora el año en que se cursó cada materia: `{ "Sistemas Operativos": { "año": 2026 } }`. `folderInfo` en `vault.js` lo lee en cada pedido y descarta lo que no sea un año entero; si falta o está mal escrito devuelve `{}`. No es una nota.
 - Las notas se ordenan con `naturalCompare` (en español y con números por su valor: `4_12` antes que `10_01`).
 - `vault/**/*.{png,jpg,gif,webp,avif,bmp}`: imágenes adjuntas. SVG queda afuera a propósito porque puede llevar scripts.
@@ -56,7 +56,7 @@ Todo está en `vault/` (en `.gitignore`). `data/` es de versiones anteriores y y
 | Ruta | Qué hace |
 |---|---|
 | `GET /api/notes` | `[{ slug, title, connections }]` de todas las notas. `connections` = cuántas notas distintas están unidas a esta por un `[[enlace]]` en cualquier dirección (`countConnections` en `vault.js`, la misma idea que las uniones del Brain). |
-| `GET /api/note?slug=` | La nota (`slug`, `title`, `content` y, si es código, `code`: `"python"` o `"text"`) con `links` (destino → slug o `null`), `embeds` (imagen → ruta o `null`) y `backlinks`. |
+| `GET /api/note?slug=` | La nota (`slug`, `title`, `content` y, si es código, `code`: `"python"`, `"haskell"`, `"prolog"`, `"wollok"` o `"text"`) con `links` (destino → slug o `null`), `embeds` (imagen → ruta o `null`) y `backlinks`. |
 | `GET /api/folders` | `{ carpeta: { año } }` desde `vault/materias.json`. |
 | `GET /api/search?q=` | `[{ slug, title, snippet, highlights: [[inicio, fin]…] }]`. Todas las palabras tienen que aparecer (título, ruta o texto), sin importar tildes ni mayúsculas; primero las que coinciden en el título. El fragmento es texto plano, sin el título. |
 | `GET /files/<ruta>` | Sirve una imagen del vault. |
