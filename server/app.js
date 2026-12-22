@@ -25,9 +25,10 @@ export function createApp({
     const note = await vault.readNote(slug);
     if (!note) return res.status(404).json({ error: "nota no encontrada" });
     const slugs = await vault.listSlugs();
-    const links = Object.fromEntries(extractLinks(note.content).map((l) => [l, resolveLink(l, slugs)]));
+    const text = note.code ? "" : note.content; // el código no tiene enlaces ni imágenes
+    const links = Object.fromEntries(extractLinks(text).map((l) => [l, resolveLink(l, slugs)]));
     const files = await vault.listAttachments();
-    const embeds = Object.fromEntries(extractEmbeds(note.content).map((e) => [e, resolveAttachment(e, files)]));
+    const embeds = Object.fromEntries(extractEmbeds(text).map((e) => [e, resolveAttachment(e, files)]));
     res.json({ ...note, links, embeds, backlinks: await vault.backlinks(slug) });
   }));
 

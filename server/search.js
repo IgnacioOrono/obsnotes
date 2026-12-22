@@ -66,7 +66,10 @@ export function searchNotes(notes, query) {
   if (!terms.length) return [];
   const out = [];
   for (const n of notes) {
-    const text = plainText(n.content.replace(/^\s*#\s+[^\n]*\n?/, "")); // el título ya se muestra aparte
+    // El código se busca tal cual (sus "# comentario" no son títulos ni markdown).
+    const text = n.code
+      ? n.content.replace(/\s+/g, " ").trim()
+      : plainText(n.content.replace(/^\s*#\s+[^\n]*\n?/, "")); // el título ya se muestra aparte
     const folded = fold(text);
     const head = fold(`${n.title} ${n.slug}`);
     if (!terms.every((t) => head.includes(t) || folded.includes(t))) continue;

@@ -31,8 +31,8 @@ node --test --test-name-pattern="carpeta"   # tests que coincidan con un nombre
 |---|---|
 | `server/index.js` | Solo lee las variables de entorno y hace `listen`. |
 | `server/app.js` | `createApp({ vaultDir, logger })`: todas las rutas HTTP (solo lectura), los estáticos y `/vendor/*`. |
-| `server/vault.js` | Notas y adjuntos en disco. Funciones puras de rutas y enlaces: `normalizeSlug`, `normalizeAttachmentPath`, `extractLinks`, `extractEmbeds`, `resolveLink`, `resolveAttachment`, `countConnections`, `titleOf`. |
-| `server/search.js` | Búsqueda, pura y testeada: `fold` (sin tildes ni mayúsculas, mismo largo), `plainText` (markdown → texto) y `searchNotes`. |
+| `server/vault.js` | Notas y adjuntos en disco. Funciones puras de rutas y enlaces: `normalizeSlug`, `normalizeAttachmentPath`, `extractLinks`, `extractEmbeds`, `resolveLink`, `resolveAttachment`, `countConnections`, `titleOf`, `codeLanguage` y `naturalCompare`. |
+| `server/search.js` | Búsqueda, pura y testeada: `fold` (sin tildes ni mayúsculas, mismo largo), `plainText` (markdown → texto) y `searchNotes` (el código se busca tal cual, sin `plainText`). |
 | `public/index.html` | Estructura fija: barra lateral (marca, búsqueda, árbol), `<main>` y el panel Brain. |
 | `public/app.js` | SPA: router por hash, vistas, extensiones de `marked` para la sintaxis de Obsidian, árbol de carpetas, búsqueda y Brain. |
 | `public/math.js` | Extensiones de `marked` para LaTeX. No usa el DOM, así que se testea en node. |
@@ -45,6 +45,8 @@ node --test --test-name-pattern="carpeta"   # tests que coincidan con un nombre
 Todo está en `vault/` (en `.gitignore`). `data/` es de versiones anteriores y ya no se lee.
 
 - `vault/**/*.md`: los artículos, markdown plano compatible con Obsidian. El **slug** es la ruta relativa sin `.md` (`Carpeta/Nota`). Las carpetas no se guardan aparte: salen de los slugs.
+- `vault/**/*.{py,txt}`: archivos de código (y los datos de texto que usan), que se muestran como notas de solo lectura. El slug **conserva la extensión** (`Clases/4_12.py`) y el título es el nombre del archivo. `codeLanguage` decide cuáles son (`CODE_LANGS` en `vault.js`): para sumar otro lenguaje se agrega ahí y en `CODE_NAMES` de `app.js`. Nunca se analizan sus enlaces (`linksOf`), porque Python como `[[1, 2]]` parecería un `[[enlace]]`; una nota sí puede enlazarlos (`[[4_12.py]]`).
+- Las notas se ordenan con `naturalCompare` (en español y con números por su valor: `4_12` antes que `10_01`).
 - `vault/**/*.{png,jpg,gif,webp,avif,bmp}`: imágenes adjuntas. SVG queda afuera a propósito porque puede llevar scripts.
 
 ## API
@@ -52,13 +54,14 @@ Todo está en `vault/` (en `.gitignore`). `data/` es de versiones anteriores y y
 | Ruta | Qué hace |
 |---|---|
 | `GET /api/notes` | `[{ slug, title, connections }]` de todas las notas. `connections` = cuántas notas distintas están unidas a esta por un `[[enlace]]` en cualquier dirección (`countConnections` en `vault.js`, la misma idea que las uniones del Brain). |
-| `GET /api/note?slug=` | La nota (`slug`, `title`, `content`) con `links` (destino → slug o `null`), `embeds` (imagen → ruta o `null`) y `backlinks`. |
+| `GET /api/note?slug=` | La nota (`slug`, `title`, `content` y, si es código, `code`: `"python"` o `"text"`) con `links` (destino → slug o `null`), `embeds` (imagen → ruta o `null`) y `backlinks`. |
 | `GET /api/search?q=` | `[{ slug, title, snippet, highlights: [[inicio, fin]…] }]`. Todas las palabras tienen que aparecer (título, ruta o texto), sin importar tildes ni mayúsculas; primero las que coinciden en el título. El fragmento es texto plano, sin el título. |
 | `GET /files/<ruta>` | Sirve una imagen del vault. |
 
 ## Frontend (`public/app.js`)
 
 - **Router por hash** (`route()` → objeto `views`): `#/`, `#/folder/<ruta>`, `#/note/<slug>`, `#/search?q=`. Cada vista reemplaza `main.innerHTML`.
+- **Código**: si la nota trae `code`, `views.note` muestra el nombre, el lenguaje y el contenido escapado con `esc()` en un `<pre class="code-file">`, con el mismo aspecto que un bloque de código de markdown. No pasa por `marked` ni se ejecuta nada.
 - **Markdown**: `renderMarkdown(md)` = `marked` + `DOMPurify` + fórmulas. La sintaxis de Obsidian son extensiones de `marked`, así que nunca se procesa dentro de bloques de código:
   - `[[Destino|alias]]` y `[[Destino#sección]]`: se resuelven con el mapa `links` del servidor (`currentLinks`). `resolveLink` hace coincidir la ruta exacta y después el nombre de archivo sin distinguir mayúsculas, como Obsidian. Los inexistentes se ven en rojo y no son enlaces.
   - `![[imagen.png|ancho]]`: se resuelve por nombre de archivo en cualquier carpeta con el mapa `embeds` (`currentEmbeds`); si falta se muestra un aviso. `extractLinks` ignora las imágenes.

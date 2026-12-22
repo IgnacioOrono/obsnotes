@@ -111,6 +111,8 @@ main { padding: 48px clamp(20px, 6vw, 80px); outline: none; }
 .prose code { font: .8em var(--mono); background: var(--panel); color: var(--accent-strong); padding: .12em .4em; border-radius: 6px; }
 .prose pre { background: var(--panel); border-radius: var(--radius); padding: 14px 18px; overflow: auto; }
 .prose pre code { background: none; padding: 0; color: var(--text); }
+/* Archivo de código (.py) mostrado entero como bloque. */
+.prose .code-file { tab-size: 4; line-height: 1.55; margin: 0; }
 .prose blockquote { margin: 1em 0; padding: .3em 1.1em; border-left: 3px solid var(--accent-soft); color: var(--muted); border-radius: 2px; }
 .prose strong { font-weight: 650; }
 .prose hr { border: 0; height: 1px; background: var(--border); margin: 2em 0; }

@@ -20,6 +20,33 @@ test("lee las notas del vault con enlaces, backlinks y conexiones", async (t) =>
   ]);
 });
 
+test("los .py se leen como código: tal cual, sin enlaces y en orden natural", async (t) => {
+  const { req, write } = await startApp(t);
+  const py = "# comentario, no título\nm = [[1, 2]]  # parece un [[enlace]]\nprint(m)\n";
+  await write({
+    "AyED/Clases/10_01.py": py,
+    "AyED/Clases/4_12.PY": "x = 1",
+    "AyED/datos.txt": "1;2;3",
+    "AyED/Índice.md": "# Índice\n[[10_01.py]]",
+    "AyED/script.sh": "rm -rf /",
+  });
+  const list = (await req("GET", "/api/notes")).body;
+  assert.deepEqual(list.map((n) => n.slug), ["AyED/Clases/4_12.PY", "AyED/Clases/10_01.py", "AyED/datos.txt", "AyED/Índice"]);
+  const note = (await req("GET", "/api/note?slug=AyED/Clases/10_01.py")).body;
+  assert.deepEqual(
+    { title: note.title, code: note.code, content: note.content, links: note.links, embeds: note.embeds },
+    { title: "10_01.py", code: "python", content: py, links: {}, embeds: {} },
+  );
+  // Una nota puede enlazar un archivo de código, pero el código no enlaza a nada.
+  assert.deepEqual(note.backlinks.map((b) => b.slug), ["AyED/Índice"]);
+  assert.equal(list.find((n) => n.slug === "AyED/Clases/10_01.py").connections, 1);
+  assert.equal((await req("GET", "/api/note?slug=AyED/datos.txt")).body.code, "text");
+  assert.equal((await req("GET", "/api/note?slug=AyED/script.sh")).status, 404);
+  const found = (await req("GET", "/api/search?q=comentario")).body;
+  assert.deepEqual(found.map((r) => r.slug), ["AyED/Clases/10_01.py"]);
+  assert.match(found[0].snippet, /^# comentario, no título m = \[\[1, 2\]\]/);
+});
+
 test("los cambios en el vault se ven sin reiniciar", async (t) => {
   const { req, write } = await startApp(t);
   assert.deepEqual((await req("GET", "/api/notes")).body, []);

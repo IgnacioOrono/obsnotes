@@ -278,6 +278,8 @@ $("#search").addEventListener("keydown", (e) => {
 });
 
 // ---------- Vistas ----------
+const CODE_NAMES = { python: "Código Python", text: "Texto plano" };
+
 const views = {
   async home() {
     const { folders, files } = folderContents("");
@@ -331,9 +333,15 @@ const views = {
     currentEmbeds = note.embeds ?? {};
     setFocus({ slug: note.slug, title: note.title, links: Object.values(note.links) });
 
+    // Un archivo de código (.py) se muestra como texto escapado, igual que un bloque de código
+    // de markdown: nunca pasa por marked ni se ejecuta.
+    const body = note.code
+      ? `<h1>${esc(note.title)}</h1><p class="sub">${esc(CODE_NAMES[note.code] ?? note.code)}</p>
+        <div class="prose"><pre class="code-file"><code>${esc(note.content)}</code></pre></div>`
+      : `<div class="prose">${renderMarkdown(note.content)}</div>`;
     main.innerHTML = `<article class="page">
       ${breadcrumbs(note.slug.split("/").slice(0, -1))}
-      <div class="prose">${renderMarkdown(note.content)}</div>
+      ${body}
       ${note.backlinks.length ? `<section class="backlinks"><h2>Enlazado desde</h2><ul>${note.backlinks.map((b) =>
         `<li><a href="${noteHref(b.slug)}">${esc(b.title)}</a></li>`).join("")}</ul></section>` : ""}
     </article>`;
@@ -364,7 +372,7 @@ function folderContents(path) {
     else sub.set(rest[0], (sub.get(rest[0]) ?? 0) + 1);
   }
   const folders = [...sub].map(([name, count]) => ({ path: prefix + name, name, count }))
-    .sort((a, b) => a.name.localeCompare(b.name, "es"));
+    .sort((a, b) => a.name.localeCompare(b.name, "es", { numeric: true }));
   return { folders, files };
 }
 

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   normalizeSlug, normalizeAttachmentPath, extractLinks, countConnections, extractEmbeds, resolveLink, resolveAttachment, titleOf,
+  codeLanguage, naturalCompare,
 } from "../server/vault.js";
 
 test("normalizeSlug limpia rutas y quita .md", () => {
@@ -59,4 +60,14 @@ test("countConnections cuenta notas distintas unidas en cualquier dirección", (
     { slug: "D", content: "sola" },
   ];
   assert.deepEqual(Object.fromEntries(countConnections(notes)), { "M/A": 2, "M/B": 1, "Sub/C": 1, D: 0 });
+});
+
+test("codeLanguage reconoce los archivos de código sin importar mayúsculas", () => {
+  assert.equal(codeLanguage("Clases/4_30.PY"), "python");
+  assert.equal(codeLanguage("horno.txt"), "text");
+  for (const other of ["nota.md", "foto.png", "x.py.bak", "script.js"]) assert.equal(codeLanguage(other), null, other);
+});
+
+test("naturalCompare ordena los números por su valor", () => {
+  assert.deepEqual(["10_01.py", "4_12.py", "9_17v2.py", "9_17.py"].sort(naturalCompare), ["4_12.py", "9_17.py", "9_17v2.py", "10_01.py"]);
 });

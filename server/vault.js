@@ -22,6 +22,12 @@ export function normalizeSlug(input) {
   return safeParts(input.replace(/\.md$/i, "")).join("/");
 }
 
+// Archivos de código que se muestran como notas: el slug conserva la extensión
+// ("Clases/4_12.py") y el contenido se ve tal cual, como un bloque de código. Nunca se ejecutan.
+const CODE_LANGS = { py: "python", txt: "text" };
+const CODE_RE = new RegExp(`\\.(${Object.keys(CODE_LANGS).join("|")})$`, "i");
+export const codeLanguage = (name) => CODE_LANGS[name.match(CODE_RE)?.[1].toLowerCase()] ?? null;
+
 // Imágenes que se pueden subir y mostrar. SVG queda afuera: puede llevar scripts.
 export const IMAGE_RE = /\.(png|jpe?g|gif|webp|avif|bmp)$/i;
 export const isImageName = (name) => IMAGE_RE.test(name);
@@ -67,7 +73,7 @@ export function countConnections(notes) {
   const slugs = notes.map((n) => n.slug);
   const neighbors = new Map(slugs.map((s) => [s, new Set()]));
   for (const n of notes) {
-    for (const l of extractLinks(n.content)) {
+    for (const l of linksOf(n)) {
       const t = resolveLink(l, slugs);
       if (!t || t === n.slug) continue;
       neighbors.get(n.slug).add(t);
@@ -76,6 +82,12 @@ export function countConnections(notes) {
   }
   return new Map([...neighbors].map(([s, set]) => [s, set.size]));
 }
+
+// Enlaces de una nota leída: el código no tiene, aunque algo como [[1, 2]] lo parezca.
+const linksOf = (note) => (note.code ? [] : extractLinks(note.content));
+
+// Orden natural ("4_12" antes que "10_01") y en español.
+export const naturalCompare = (a, b) => a.localeCompare(b, "es", { numeric: true });
 
 export function titleOf(slug, content) {
   const h1 = content.match(/^#\s+(.+)$/m);
@@ -89,9 +101,13 @@ export function createVault({ vaultDir }) {
     if (!full.startsWith(path.resolve(base) + path.sep)) throw new Error("ruta fuera del vault");
     return full;
   };
-  const notePath = (slug) => inside(vaultDir, normalizeSlug(slug) + ".md");
+  const notePath = (slug) => {
+    const s = normalizeSlug(slug);
+    return inside(vaultDir, codeLanguage(s) ? s : s + ".md");
+  };
+  const isNoteName = (name) => name.toLowerCase().endsWith(".md") || codeLanguage(name) !== null;
 
-  async function walk(dir, prefix = "", keep = (name) => name.toLowerCase().endsWith(".md")) {
+  async function walk(dir, prefix = "", keep = isNoteName) {
     let entries;
     try {
       entries = await fs.readdir(dir, { withFileTypes: true });
@@ -113,6 +129,8 @@ export function createVault({ vaultDir }) {
     try {
       const content = await fs.readFile(notePath(slug), "utf8");
       const s = normalizeSlug(slug);
+      const code = codeLanguage(s);
+      if (code) return { slug: s, content, title: s.split("/").pop(), code };
       return { slug: s, content, title: titleOf(s, content) };
     } catch (e) {
       if (e.code === "ENOENT") return null;
@@ -123,7 +141,7 @@ export function createVault({ vaultDir }) {
   const listAttachments = () => walk(vaultDir, "", isImageName);
 
   async function listNotes() {
-    const slugs = (await walk(vaultDir)).sort((a, b) => a.localeCompare(b));
+    const slugs = (await walk(vaultDir)).sort(naturalCompare);
     const notes = await Promise.all(slugs.map(readNote));
     const connections = countConnections(notes);
     return notes.map(({ slug, title }) => ({ slug, title, connections: connections.get(slug) }));
@@ -136,7 +154,7 @@ export function createVault({ vaultDir }) {
     for (const s of slugs) {
       if (s === target) continue;
       const n = await readNote(s);
-      if (extractLinks(n.content).some((l) => resolveLink(l, slugs) === target))
+      if (linksOf(n).some((l) => resolveLink(l, slugs) === target))
         out.push({ slug: s, title: n.title });
     }
     return out;
