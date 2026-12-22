@@ -6,6 +6,17 @@ import { createVault, normalizeSlug, normalizeAttachmentPath } from "./vault.js"
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
 
+// Dependencias del navegador: /vendor/<nombre> sirve esta carpeta de node_modules. El build
+// estático copia las mismas.
+export const VENDOR = {
+  marked: "node_modules/marked/lib",
+  dompurify: "node_modules/dompurify/dist",
+  katex: "node_modules/katex/dist",
+  "fonts/stix-two-text": "node_modules/@fontsource-variable/stix-two-text",
+  "fonts/ibm-plex-sans": "node_modules/@fontsource-variable/ibm-plex-sans",
+  "fonts/jetbrains-mono": "node_modules/@fontsource-variable/jetbrains-mono",
+};
+
 export function createApp({
   vaultDir = path.join(root, "vault"),
   logger = console,
@@ -35,11 +46,8 @@ export function createApp({
     });
   }));
 
-  app.use("/vendor/marked", express.static(path.join(root, "node_modules/marked/lib")));
-  app.use("/vendor/dompurify", express.static(path.join(root, "node_modules/dompurify/dist")));
-  app.use("/vendor/katex", express.static(path.join(root, "node_modules/katex/dist")));
-  for (const font of ["stix-two-text", "ibm-plex-sans", "jetbrains-mono"])
-    app.use(`/vendor/fonts/${font}`, express.static(path.join(root, "node_modules/@fontsource-variable", font)));
+  for (const [name, dir] of Object.entries(VENDOR))
+    app.use(`/vendor/${name}`, express.static(path.join(root, dir)));
   app.use(express.static(path.join(root, "public")));
 
   app.use((err, _req, res, _next) => {

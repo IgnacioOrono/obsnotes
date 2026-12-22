@@ -1,12 +1,13 @@
 {
   "name": "obsnotes",
   "version": "1.0.0",
-  "description": "Wiki estilo Obsidian con propuestas de edición estilo Wikipedia y resúmenes generados por Claude",
+  "description": "Visor de apuntes estilo Obsidian, de solo lectura",
   "main": "server/index.js",
   "scripts": {
     "test": "node --test test/*.test.js",
     "start": "node server/index.js",
-    "dev": "node --watch server/index.js"
+    "dev": "node --watch server/index.js",
+    "build": "node scripts/build.js"
   },
   "keywords": [],
   "type": "module",

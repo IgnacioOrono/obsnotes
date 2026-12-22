@@ -23,15 +23,35 @@ let currentEmbeds = {}; // destino de ![[imagen.png]] -> ruta del adjunto en el 
 const IMAGE_RE = /\.(png|jpe?g|gif|webp|avif|bmp)$/i;
 const fileHref = (rel) => `files/${rel.split("/").map(enc).join("/")}`;
 
-async function api(url, opts = {}) {
-  const res = await fetch(url, {
-    ...opts,
-    headers: opts.body && !(opts.body instanceof FormData) ? { "Content-Type": "application/json" } : undefined,
-    body: opts.body && !(opts.body instanceof FormData) ? JSON.stringify(opts.body) : opts.body,
-  });
+async function getJSON(url) {
+  const res = await fetch(url);
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(data.error || `HTTP ${res.status}`), { status: res.status });
   return data;
+}
+
+// La versión estática (npm run build, para GitHub Pages) no tiene servidor: build.js deja la
+// marca <meta name="obsnotes-static"> y las mismas respuestas en archivos JSON de data/, y la
+// búsqueda corre acá con el mismo search.js del servidor (cargado recién en la primera búsqueda).
+const STATIC = document.querySelector('meta[name="obsnotes-static"]') !== null;
+let staticSearch;
+
+async function api(url) {
+  if (!STATIC) return getJSON(url);
+  const [route, query] = url.split("?");
+  const params = new URLSearchParams(query);
+  if (route === "api/notes" || route === "api/folders") return getJSON(`data/${route.slice(4)}.json`);
+  if (route === "api/note") {
+    const n = notes.find((x) => x.slug === params.get("slug")); // notes.json dice en qué archivo está
+    if (!n) throw Object.assign(new Error("nota no encontrada"), { status: 404 });
+    return getJSON(`data/note/${n.file}.json`);
+  }
+  if (route === "api/search") {
+    staticSearch ??= Promise.all([import("./search.js"), getJSON("data/search.json")]);
+    const [{ searchNotes }, all] = await staticSearch;
+    return searchNotes(all, params.get("q") || "");
+  }
+  throw new Error(`ruta desconocida: ${route}`);
 }
 
 const wikilinkHtml = (target, alias) => {

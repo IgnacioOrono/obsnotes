@@ -1,4 +1,6 @@
 node_modules/
+# Versión estática generada con npm run build
+dist/
 # Los apuntes (se suben desde la app o se copian acá)
 vault/*
 !vault/.gitkeep
