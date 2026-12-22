@@ -1,9 +1,9 @@
-import { marked } from "/vendor/marked/marked.esm.js";
-import DOMPurify from "/vendor/dompurify/purify.es.mjs";
-import katex from "/vendor/katex/katex.mjs";
-import { KATEX_MACROS, mathExtensions } from "/math.js";
-import { mountGraph, rememberNote, brainGraph } from "/graph.js";
-import { highlightCode, canHighlight } from "/highlight.js";
+import { marked } from "./vendor/marked/marked.esm.js";
+import DOMPurify from "./vendor/dompurify/purify.es.mjs";
+import katex from "./vendor/katex/katex.mjs";
+import { KATEX_MACROS, mathExtensions } from "./math.js";
+import { mountGraph, rememberNote, brainGraph } from "./graph.js";
+import { highlightCode, canHighlight } from "./highlight.js";
 
 const $ = (sel) => document.querySelector(sel);
 const main = $("#main");
@@ -21,7 +21,7 @@ let folderInfo = {};
 let currentLinks = {}; // destino de [[enlace]] -> slug resuelto (o null)
 let currentEmbeds = {}; // destino de ![[imagen.png]] -> ruta del adjunto en el vault (o null)
 const IMAGE_RE = /\.(png|jpe?g|gif|webp|avif|bmp)$/i;
-const fileHref = (rel) => `/files/${rel.split("/").map(enc).join("/")}`;
+const fileHref = (rel) => `files/${rel.split("/").map(enc).join("/")}`;
 
 async function api(url, opts = {}) {
   const res = await fetch(url, {
@@ -174,7 +174,7 @@ $("#tree").addEventListener("toggle", (e) => {
 }, true);
 
 async function refreshSidebar() {
-  [notes, folderInfo] = await Promise.all([api("/api/notes"), api("/api/folders")]);
+  [notes, folderInfo] = await Promise.all([api("api/notes"), api("api/folders")]);
   brain.setData(brainData(), null, { animate: false }); // quita notas borradas
   const known = new Set(notes.flatMap((n) => n.slug.split("/").slice(0, -1).map((_, i, a) => a.slice(0, i + 1).join("/"))));
   openFolders = new Set([...openFolders].filter((p) => known.has(p))); // carpetas que ya no existen
@@ -320,7 +320,7 @@ const views = {
   async search(_, params) {
     const q = params.get("q") || "";
     if ($("#search").value.trim() !== q) $("#search").value = q; // al entrar por un enlace o volver atrás
-    const results = await api(`/api/search?q=${enc(q)}`);
+    const results = await api(`api/search?q=${enc(q)}`);
     const connections = new Map(notes.map((n) => [n.slug, n.connections]));
     if ((new URLSearchParams(location.hash.split("?")[1]).get("q") || "") !== q) return; // llegó otra búsqueda
     main.innerHTML = `<div class="page"><h1>Búsqueda</h1>
@@ -334,7 +334,7 @@ const views = {
   async note([slug]) {
     let note;
     try {
-      note = await api(`/api/note?slug=${enc(slug)}`);
+      note = await api(`api/note?slug=${enc(slug)}`);
     } catch (e) {
       if (e.status !== 404) throw e;
       main.innerHTML = `<div class="page"><h1>${esc(slug)}</h1><p class="empty">Esta nota no existe.</p></div>`;
